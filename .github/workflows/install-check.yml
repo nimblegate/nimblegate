@@ -1,0 +1,34 @@
+name: Install check
+
+# The one-line installer from this commit, installing the latest release.
+# Runs when the installer changes on main, or from the Actions tab
+# ("Run workflow"). The release workflow runs the same check per tag.
+on:
+  push:
+    branches: [main]
+    paths:
+      - cmd/installer/install.sh
+      - .github/workflows/install-check.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the latest release
+        run: bash cmd/installer/install.sh
+      - name: Binary runs and init adds the pre-commit hook
+        run: |
+          bin="$HOME/.appframes/bin/nimblegate"
+          "$bin" version | grep -E '^nimblegate v[0-9]'
+          mkdir "$RUNNER_TEMP/repo" && cd "$RUNNER_TEMP/repo" && git init -q
+          "$bin" init
+          test -x .git/hooks/pre-commit
