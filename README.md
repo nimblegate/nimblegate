@@ -21,7 +21,16 @@ failures, linters switched off for a whole file.
 
 ## Quick start
 
-Self-hosted in one container. On a machine with **Docker**:
+**Check on your machine first** (Linux or macOS, no Docker): one line installs a
+checksum-verified binary, then `init` adds the rules and a pre-commit check.
+
+```bash
+curl -fsSL https://nimblegate.com/install.sh | bash
+cd my-app && nimblegate init && nimblegate check
+```
+
+**Then the gateway**, the check an agent can't skip. Self-hosted in one
+container. On a machine with **Docker**:
 
 ```bash
 curl -O https://raw.githubusercontent.com/nimblegate/nimblegate/main/compose.yaml

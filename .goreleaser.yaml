@@ -41,3 +41,5 @@ release:
     name: nimblegate
   draft: false
   prerelease: auto
+  extra_files:
+    - glob: ./cmd/installer/install.sh
