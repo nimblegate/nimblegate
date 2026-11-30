@@ -46,6 +46,27 @@ jobs:
             dist/*.tar.gz
             dist/checksums.txt
 
+  # The one-line installer as a user runs it, against the release just made.
+  install-check:
+    needs: binaries
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Install with the published install.sh
+        run: |
+          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}"
+          curl -fsSL "$base/install.sh" | NIMBLEGATE_VERSION="$GITHUB_REF_NAME" bash
+      - name: Binary runs and init adds the pre-commit hook
+        run: |
+          bin="$HOME/.appframes/bin/nimblegate"
+          "$bin" version | grep -F "$GITHUB_REF_NAME"
+          mkdir "$RUNNER_TEMP/repo" && cd "$RUNNER_TEMP/repo" && git init -q
+          "$bin" init
+          test -x .git/hooks/pre-commit
+
   # Only after the binaries and release page exist, so a failed release never
   # leaves an image (and a moved :latest) behind.
   container:
