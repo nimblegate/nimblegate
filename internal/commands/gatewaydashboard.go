@@ -326,6 +326,9 @@ func gatewayDashboard(args []string) int {
 			exe:        selfExe,
 			policyRoot: *policyRoot,
 			reposRoot:  *reposRoot,
+			kexStatus: func() gateway.SSHKexStatus {
+				return gateway.ReadGateKexStatus(publicSSHPort(), 500*time.Millisecond)
+			},
 		}
 		mux.HandleFunc("/ssh-keys", func(w http.ResponseWriter, r *http.Request) {
 			sshKeys.list(w, r, *allowEdits, *policyRoot)

@@ -40,6 +40,7 @@ HostKey $SSH_DIR/hostkeys/ssh_host_ed25519_key
 AuthorizedKeysFile $SSH_DIR/authorized_keys
 PermitRootLogin no
 PasswordAuthentication no
+KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com
 PubkeyAuthentication yes
 AllowUsers git
 StrictModes yes

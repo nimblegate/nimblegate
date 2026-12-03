@@ -5,6 +5,7 @@ package commands
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/rsa"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -417,5 +418,82 @@ func TestSshKeys_scopedPageShowsGrantUI(t *testing.T) {
 	}
 	if !strings.Contains(body, `hx-post="/ssh-keys/grant"`) {
 		t.Error("scoped page should have the grant form via hx-post")
+	}
+}
+
+func rsaPubkey(t *testing.T, bits int, comment string) string {
+	t.Helper()
+	k, err := rsa.GenerateKey(rand.Reader, bits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, err := ssh.NewPublicKey(&k.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub))) + " " + comment
+}
+
+// Only keys weak today get a warning; ed25519 and 3072-bit RSA do not, because
+// no post-quantum key type exists to move to.
+func TestSshKeys_weakKeyWarnings(t *testing.T) {
+	dir := t.TempDir()
+	keys := filepath.Join(dir, "authorized_keys")
+	lines := []string{makePubkey(t, "ed"), rsaPubkey(t, 2048, "rsa2048"), rsaPubkey(t, 3072, "rsa3072")}
+	if err := os.WriteFile(keys, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := &sshKeyHandlers{keysPath: keys, token: "tok"}
+	got, err := h.listKeys()
+	if err != nil || len(got) != 3 {
+		t.Fatalf("listKeys = %v, %v", got, err)
+	}
+	for _, k := range got {
+		weak := k.Weak != ""
+		if weak != (k.Comment == "rsa2048") {
+			t.Errorf("%s: Weak = %q", k.Comment, k.Weak)
+		}
+	}
+	rec := httptest.NewRecorder()
+	h.list(rec, httptest.NewRequest(http.MethodGet, "/ssh-keys", nil), false, dir)
+	body := rec.Body.String()
+	if strings.Count(body, `class="gw-key-weak"`) != 1 || !strings.Contains(body, "RSA 2048-bit") {
+		t.Errorf("want exactly one weak-key warning naming RSA 2048-bit")
+	}
+	if strings.Contains(body, "gw-kex-") {
+		t.Errorf("no kex header without a probe")
+	}
+}
+
+// The page header shows the SSH gate's key-exchange state.
+func TestSshKeys_kexHeader(t *testing.T) {
+	dir := t.TempDir()
+	cases := map[string]struct {
+		st   gateway.SSHKexStatus
+		want string
+	}{
+		"pq only":     {gateway.SSHKexStatus{Probed: true, PQ: []string{"mlkem768x25519-sha256"}}, "post-quantum key exchange only (mlkem768x25519-sha256)"},
+		"classic too": {gateway.SSHKexStatus{Probed: true, PQ: []string{"mlkem768x25519-sha256"}, Classic: []string{"curve25519-sha256"}}, "Old SSH clients can still connect without post-quantum key exchange (curve25519-sha256)"},
+		"no pq":       {gateway.SSHKexStatus{Probed: true, Classic: []string{"curve25519-sha256"}}, "no post-quantum key exchange"},
+		"unreadable":  {gateway.SSHKexStatus{}, ""},
+	}
+	for name, tc := range cases {
+		st := tc.st
+		h := &sshKeyHandlers{keysPath: filepath.Join(dir, "authorized_keys"), token: "tok", kexStatus: func() gateway.SSHKexStatus { return st }}
+		rec := httptest.NewRecorder()
+		h.list(rec, httptest.NewRequest(http.MethodGet, "/ssh-keys", nil), false, dir)
+		body := rec.Body.String()
+		if tc.want == "" {
+			if strings.Contains(body, "gw-kex-") {
+				t.Errorf("%s: header shown for an unread server", name)
+			}
+			continue
+		}
+		if !strings.Contains(body, tc.want) {
+			t.Errorf("%s: missing %q", name, tc.want)
+		}
+		if name != "pq only" && !strings.Contains(body, "Fix: ") {
+			t.Errorf("%s: warning without a fix", name)
+		}
 	}
 }
