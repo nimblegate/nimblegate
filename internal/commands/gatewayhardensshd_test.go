@@ -75,3 +75,32 @@ func TestGatewayHardenSSHD_kexMatchesHost(t *testing.T) {
 		}
 	}
 }
+
+// Run as root with no admin key anywhere, --apply refuses instead of locking
+// password-only admins out; a key, or the override flag, lets it through.
+func TestGatewayHardenSSHD_refusesPasswordLockout(t *testing.T) {
+	origE, origF := geteuid, adminKeyFiles
+	t.Cleanup(func() { geteuid, adminKeyFiles = origE, origF })
+	keys := filepath.Join(t.TempDir(), "authorized_keys")
+	geteuid = func() int { return 0 }
+	adminKeyFiles = func() []string { return []string{keys} }
+
+	dir := t.TempDir()
+	if code := gatewayHardenSSHD([]string{"--apply", "--sshd-config-dir", dir}); code != 1 {
+		t.Fatalf("no admin key: returned %d, want 1", code)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "nimblegate-git.conf")); !os.IsNotExist(err) {
+		t.Fatal("refused run must not write the config")
+	}
+	if code := gatewayHardenSSHD([]string{"--apply", "--allow-password-lockout", "--sshd-config-dir", dir}); code != 0 {
+		t.Fatalf("override: returned %d", code)
+	}
+	_ = os.WriteFile(keys, []byte("# comment only\n"), 0o600)
+	if code := gatewayHardenSSHD([]string{"--apply", "--sshd-config-dir", t.TempDir()}); code != 1 {
+		t.Fatalf("comment-only keys file: returned %d, want 1", code)
+	}
+	_ = os.WriteFile(keys, []byte(makePubkey(t, "admin")+"\n"), 0o600)
+	if code := gatewayHardenSSHD([]string{"--apply", "--sshd-config-dir", t.TempDir()}); code != 0 {
+		t.Fatalf("with admin key: returned %d", code)
+	}
+}

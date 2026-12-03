@@ -66,6 +66,36 @@ func hardeningConf() (conf, warn string) {
 	return strings.Replace(sshdHardeningConf, "%KEX%", kexBlock, 1), warn
 }
 
+// adminKeyFiles are the authorized_keys files that keep admin access when
+// password logins go off: root's, and the sudo caller's. Vars for tests.
+var (
+	geteuid       = os.Geteuid
+	adminKeyFiles = func() []string {
+		files := []string{"/root/.ssh/authorized_keys"}
+		if u := os.Getenv("SUDO_USER"); u != "" && u != "root" && !strings.ContainsAny(u, "/.") {
+			files = append(files, filepath.Join("/home", u, ".ssh", "authorized_keys"))
+		}
+		return files
+	}
+)
+
+// hasAuthorizedKey reports whether any file holds at least one key line.
+func hasAuthorizedKey(files []string) bool {
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		for _, line := range strings.Split(string(b), "\n") {
+			line = strings.TrimSpace(line)
+			if line != "" && !strings.HasPrefix(line, "#") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // gatewayHardenSSHD writes the sshd hardening drop-in and validates it. It does
 // NOT restart sshd - that's the operator's deliberate step, after confirming a
 // new session works (lock-out safety). Dry-run by default.
@@ -73,6 +103,7 @@ func gatewayHardenSSHD(args []string) int {
 	fs := flag.NewFlagSet("gateway harden-sshd", flag.ExitOnError)
 	dir := fs.String("sshd-config-dir", "/etc/ssh/sshd_config.d", "sshd drop-in config directory")
 	apply := fs.Bool("apply", false, "write the config (default: dry-run, print only)")
+	allowLockout := fs.Bool("allow-password-lockout", false, "turn password logins off even when root and the sudo caller have no authorized SSH key")
 	_ = fs.Parse(args)
 	target := filepath.Join(*dir, "nimblegate-git.conf")
 	conf, warn := hardeningConf()
@@ -84,6 +115,12 @@ func gatewayHardenSSHD(args []string) int {
 		fmt.Print(conf)
 		fmt.Fprintf(os.Stderr, "\nDRY RUN. Nothing written. Re-run with --apply to write %s\n", target)
 		return 0
+	}
+	if geteuid() == 0 && !*allowLockout && !hasAuthorizedKey(adminKeyFiles()) {
+		fmt.Fprintf(os.Stderr, "harden-sshd: refusing: this turns password logins off, and no SSH key is authorized for root or the sudo caller (%s).\n"+
+			"Add your admin key first (e.g. to /root/.ssh/authorized_keys) and confirm a key login works, or pass --allow-password-lockout if admin access does not use SSH passwords.\n",
+			strings.Join(adminKeyFiles(), ", "))
+		return 1
 	}
 	if err := os.MkdirAll(*dir, 0o755); err != nil {
 		fmt.Fprintf(os.Stderr, "harden-sshd: %v\n", err)

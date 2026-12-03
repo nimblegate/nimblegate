@@ -16,6 +16,11 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   setting on a bare-metal host, naming only the exchanges that host's
   OpenSSH supports (an unknown name would stop sshd), and the cloud-init
   file sets the one Ubuntu 24.04 supports.
+- **`harden-sshd` no longer locks out password-only admins.** Run as root,
+  it refuses to turn password logins off while neither root nor the sudo
+  caller has an authorized SSH key (`--allow-password-lockout` overrides).
+  It also tells you to `systemctl restart ssh`: a reload fails under socket
+  activation, the Debian and Ubuntu default.
 - **The gateway says when old key exchange is still accepted.** `gateway
   doctor`, the Health page's live checks and the top of the SSH keys page
   read the exchanges sshd offers and warn, with the fix, while a classic
