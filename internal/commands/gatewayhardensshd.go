@@ -67,7 +67,7 @@ func hardeningConf() (conf, warn string) {
 }
 
 // gatewayHardenSSHD writes the sshd hardening drop-in and validates it. It does
-// NOT reload sshd - that's the operator's deliberate step, after confirming a
+// NOT restart sshd - that's the operator's deliberate step, after confirming a
 // new session works (lock-out safety). Dry-run by default.
 func gatewayHardenSSHD(args []string) int {
 	fs := flag.NewFlagSet("gateway harden-sshd", flag.ExitOnError)
@@ -97,6 +97,10 @@ func gatewayHardenSSHD(args []string) int {
 	// active config; a custom dir isn't included, so validating it is moot).
 	if *dir == "/etc/ssh/sshd_config.d" {
 		if _, err := exec.LookPath("sshd"); err == nil {
+			// sshd -t needs its privilege separation dir, which systemd only
+			// creates while the service runs; with socket activation it often
+			// is not running.
+			_ = os.MkdirAll("/run/sshd", 0o755)
 			if out, err := exec.Command("sshd", "-t").CombinedOutput(); err != nil {
 				_ = os.Remove(target)
 				fmt.Fprintf(os.Stderr, "harden-sshd: sshd -t failed; reverted %s:\n%s\n", target, out)
@@ -109,6 +113,6 @@ func gatewayHardenSSHD(args []string) int {
 	} else {
 		fmt.Printf("wrote %s (custom dir; ensure it's included by sshd_config, then 'sshd -t')\n", target)
 	}
-	fmt.Fprintln(os.Stderr, "IMPORTANT: keep this SSH session open; confirm a NEW key login works in another terminal, THEN: systemctl reload ssh")
+	fmt.Fprintln(os.Stderr, "IMPORTANT: keep this SSH session open. Apply with: systemctl restart ssh (not reload: with socket activation, the Debian and Ubuntu default, a reloaded sshd cannot rebind port 22 and exits). Then confirm a NEW key login works in another terminal before closing this one.")
 	return 0
 }

@@ -159,7 +159,7 @@ func SSHKexFix(prof InstallProfile) string {
 	if prof.Name == ProfileContainer.Name {
 		return "update to nimblegate 0.7.11 or later: its image allows only post-quantum key exchange"
 	}
-	return "sudo nimblegate gateway harden-sshd --apply (writes KexAlgorithms with the post-quantum exchanges this OpenSSH supports), then reload sshd"
+	return "sudo nimblegate gateway harden-sshd --apply (writes KexAlgorithms with the post-quantum exchanges this OpenSSH supports), then systemctl restart ssh"
 }
 
 // SSHKexCheck is the doctor line for the SSH gate's key exchange.
