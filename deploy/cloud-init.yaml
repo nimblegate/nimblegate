@@ -55,6 +55,9 @@ write_files:
       PasswordAuthentication no
       KbdInteractiveAuthentication no
       PermitRootLogin prohibit-password
+      # Post-quantum key exchange only. Ubuntu 24.04 ships OpenSSH 9.6, which
+      # has sntrup761 but not ML-KEM (an unknown name stops sshd from starting).
+      KexAlgorithms sntrup761x25519-sha512@openssh.com
 
   - path: /etc/update-motd.d/99-nimblegate
     permissions: "0755"

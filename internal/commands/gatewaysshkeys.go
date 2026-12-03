@@ -4,6 +4,7 @@ package commands
 
 import (
 	"bytes"
+	"crypto/rsa"
 	"errors"
 	"fmt"
 	"html/template"
@@ -25,6 +26,23 @@ type sshKey struct {
 	Fingerprint string // SHA256:… form
 	Comment     string // human-friendly trailing label (or "")
 	Raw         string // original authorized_keys line (preserves options)
+	Weak        string // why this key type is weak today, "" if it is not
+}
+
+// weakKeyReason flags key types that are weak against today's attacks. No
+// post-quantum SSH key type exists yet, so ed25519 and large RSA pass.
+func weakKeyReason(pk ssh.PublicKey) string {
+	switch pk.Type() {
+	case ssh.KeyAlgoDSA:
+		return "DSA keys are broken and refused by OpenSSH 9.8+"
+	case ssh.KeyAlgoRSA:
+		if cpk, ok := pk.(ssh.CryptoPublicKey); ok {
+			if r, ok := cpk.CryptoPublicKey().(*rsa.PublicKey); ok && r.N.BitLen() < 3072 {
+				return fmt.Sprintf("RSA %d-bit is below the 3072-bit minimum", r.N.BitLen())
+			}
+		}
+	}
+	return ""
 }
 
 // sshKeyHandlers serves the /ssh-keys page + its write endpoints.
@@ -34,8 +52,11 @@ type sshKey struct {
 // os.ReadFile() is atomic at the syscall layer for small files.
 type sshKeyHandlers struct {
 	keysPath string // path to the authorized_keys file (volume-mounted)
-	token    string // CSRF token (empty when --allow-edits is off)
-	mu       sync.Mutex
+	// kexStatus reads the SSH gate's key-exchange state for the page header;
+	// nil leaves the header out.
+	kexStatus func() gateway.SSHKexStatus
+	token     string // CSRF token (empty when --allow-edits is off)
+	mu        sync.Mutex
 
 	// Scoped access: when scoped is true, each added key is written with a
 	// forced command (`command="<exe> gateway shell --key <fp> …",restrict`) so
@@ -95,6 +116,7 @@ func (h *sshKeyHandlers) listKeys() ([]sshKey, error) {
 			Fingerprint: ssh.FingerprintSHA256(pk),
 			Comment:     comment,
 			Raw:         raw,
+			Weak:        weakKeyReason(pk),
 		})
 		rest = rem
 	}
@@ -287,6 +309,10 @@ func (h *sshKeyHandlers) list(w http.ResponseWriter, r *http.Request, allowEdits
 		Error:      errMsg,
 		Chrome:     buildChrome("ssh-keys", selectedRepo(r, policyRoot), policyRoot),
 	}
+	if h.kexStatus != nil {
+		data.Kex = h.kexStatus()
+		data.KexFix = gateway.SSHKexFix(gateway.ResolveInstallProfile())
+	}
 	if h.scoped {
 		data.Repos = listGatewayRepos(h.policyRoot)
 		acl := gateway.AccessStore{PolicyRoot: h.policyRoot}
@@ -424,6 +450,8 @@ type sshKeysPageData struct {
 	CSRFToken  string
 	Error      string
 	Chrome     chromeData
+	Kex        gateway.SSHKexStatus
+	KexFix     string
 }
 
 func renderSshKeysPage(w http.ResponseWriter, d sshKeysPageData) {
@@ -449,6 +477,8 @@ var sshKeysContentTmpl = func() *template.Template {
     Keys authorized to push to the gateway over SSH: <code>ssh://git@&lt;host&gt;:2222/~/&lt;repo&gt;.git</code> on the Docker image, <code>ssh://git@&lt;host&gt;/srv/gateway/repos/&lt;repo&gt;.git</code> on a bare-metal install. Stored on the persistent ssh volume; sshd reads this file directly so revocation is instant.
   </p>
 
+  {{if .Kex.Probed}}{{if .Kex.PQOnly}}<p class="gw-kex-ok" style="margin:0 0 14px;font-size:13px;color:var(--gw-text-soft)">{{icon "accept"}} Connections use post-quantum key exchange only ({{index .Kex.PQ 0}}).</p>{{else}}<div class="gw-kex-warn" style="margin:0 0 14px;padding:9px 12px;background:var(--gw-warn-bg);border:1px solid var(--gw-warn-text);color:var(--gw-warn-text);border-radius:6px;font-size:13px">{{icon "warn"}} {{if .Kex.PQ}}Old SSH clients can still connect without post-quantum key exchange ({{range $i, $k := .Kex.Classic}}{{if $i}}, {{end}}{{$k}}{{end}}).{{else}}This sshd has no post-quantum key exchange: recorded push sessions could be decrypted later.{{end}} Fix: {{.KexFix}}.</div>{{end}}{{end}}
+
   {{if .Error}}<div class="gw-sshkey-error" style="margin:0 0 14px;padding:9px 12px;background:var(--gw-error-bg);border:1px solid var(--gw-block-border);color:var(--gw-error-text);border-radius:6px;font-size:13px">{{icon "warn"}} {{.Error}}</div>{{end}}
 
   {{if .Keys}}
@@ -462,7 +492,7 @@ var sshKeysContentTmpl = func() *template.Template {
     <tbody>
     {{range .Keys}}
       <tr style="border-bottom:1px solid var(--gw-border-subtle)">
-        <td style="padding:8px;font-family:ui-monospace,monospace;font-size:12px;color:var(--gw-text-soft)">{{.Type}}</td>
+        <td style="padding:8px;font-family:ui-monospace,monospace;font-size:12px;color:var(--gw-text-soft)">{{.Type}}{{if .Weak}}<div class="gw-key-weak" style="margin-top:4px;font-family:inherit;color:var(--gw-warn-text)">{{icon "warn"}} {{.Weak}}: replace it with <code>ssh-keygen -t ed25519</code></div>{{end}}</td>
         <td style="padding:8px;font-family:ui-monospace,monospace;font-size:12px;color:var(--gw-text-soft);word-break:break-all">{{.Fingerprint}}</td>
         <td style="padding:8px;font-size:13px;color:var(--gw-text-soft)">{{if .Comment}}{{.Comment}}{{else}}<span class="sub" style="color:var(--gw-text-fainter)">-</span>{{end}}</td>
         {{if $.AllowEdits}}
@@ -493,6 +523,7 @@ var sshKeysContentTmpl = func() *template.Template {
       <textarea name="pubkey" rows="3" required style="width:100%;background:var(--gw-bg-input);color:var(--gw-text);border:1px solid var(--gw-border);border-radius:4px;padding:8px;font:inherit;font-family:ui-monospace,monospace;font-size:12px;box-sizing:border-box" placeholder="ssh-ed25519 AAAAC3Nz… alice@laptop"></textarea>
       <div style="margin-top:10px"><button type="submit" style="background:var(--gw-ok-bg);color:var(--gw-text);border:1px solid var(--gw-ok-border);padding:7px 14px;border-radius:4px;cursor:pointer;font:inherit">Authorize key</button></div>
       <p class="sub" style="color:var(--gw-text-fainter);font-size:12px;margin:8px 0 0">The key is stored in plain text on the ssh volume; sshd reads it on every connection attempt.</p>
+      <p class="sub gw-key-pqnote" style="color:var(--gw-text-fainter);font-size:12px;margin:6px 0 0">ed25519 is the recommended key type. OpenSSH has no post-quantum key type yet; the session itself is protected by the key exchange above. When a post-quantum key type ships, this page will flag older keys.</p>
       <details style="margin-top:14px;font-size:12px;color:var(--gw-text-muted);border-top:1px dashed var(--gw-border);padding-top:10px"><summary style="cursor:pointer;color:var(--gw-text-soft)">Don&#39;t have an SSH key yet? Run these on your machine.</summary><pre style="background:var(--gw-bg-input);color:var(--gw-text);border:1px solid var(--gw-border);border-radius:4px;padding:10px;margin:8px 0 4px;font-size:12px;line-height:1.45;overflow-x:auto"><code>ssh-keygen -t ed25519 -C &quot;you@example.com&quot;
 cat ~/.ssh/id_ed25519.pub</code></pre><p style="margin:6px 0 0">Press Enter at each prompt to accept the defaults; pick a passphrase or leave blank. Paste the <code>cat</code> output above. The private half (<code>~/.ssh/id_ed25519</code>, no <code>.pub</code>) stays on your machine. Never paste it anywhere.</p></details>
     </form>

@@ -244,6 +244,7 @@ func RunDoctor(cfg DoctorConfig) DoctorReport {
 		probedPort = reached
 		if reached != 0 {
 			add(DoctorCheck{Name: "SSH gate", Status: DoctorOK, Reason: fmt.Sprintf("reachable on 127.0.0.1:%d", reached)})
+			add(SSHKexCheck(fmt.Sprintf("127.0.0.1:%d", reached), prof))
 		} else {
 			add(DoctorCheck{
 				Name:   "SSH gate",

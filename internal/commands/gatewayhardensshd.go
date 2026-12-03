@@ -8,6 +8,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
+
+	"nimblegate/internal/gateway"
 )
 
 // sshdHardeningConf mirrors deploy/gateway/sshd-hardening.conf. Kept here so the
@@ -23,7 +26,7 @@ const sshdHardeningConf = `# nimblegate gateway: sshd hardening (written by 'nim
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 
-# The git user receives pushes via git-shell only: no pty, no forwarding, so a
+%KEX%# The git user receives pushes via git-shell only: no pty, no forwarding, so a
 # key cannot be used to tunnel through the gateway. (Dashboard-added keys also
 # carry 'restrict'; this is defence in depth.)
 Match User git
@@ -35,6 +38,34 @@ Match User git
     PermitTunnel no
 `
 
+// localKex lists the key exchanges this host's OpenSSH supports. A var so
+// tests can stand in for hosts with older OpenSSH.
+var localKex = func() ([]string, error) {
+	out, err := exec.Command("ssh", "-Q", "kex").Output()
+	if err != nil {
+		return nil, err
+	}
+	return strings.Fields(string(out)), nil
+}
+
+// hardeningConf is the drop-in with a KexAlgorithms line naming only the
+// post-quantum exchanges this OpenSSH knows: an unknown name would stop sshd
+// from starting. With none known, the line is left out and warn says why.
+func hardeningConf() (conf, warn string) {
+	kexBlock := ""
+	avail, err := localKex()
+	switch pq := gateway.SupportedPQKex(avail); {
+	case err != nil:
+		warn = "could not list key exchanges (ssh -Q kex): " + err.Error() + "; KexAlgorithms left out"
+	case len(pq) == 0:
+		warn = "this OpenSSH has no post-quantum key exchange (needs 9.0+, ML-KEM 9.9+); KexAlgorithms left out"
+	default:
+		kexBlock = "# Post-quantum key exchange only, so recorded sessions cannot be decrypted\n" +
+			"# later. Clients need OpenSSH 9.0 or newer.\n" + gateway.KexConfigLine(pq) + "\n\n"
+	}
+	return strings.Replace(sshdHardeningConf, "%KEX%", kexBlock, 1), warn
+}
+
 // gatewayHardenSSHD writes the sshd hardening drop-in and validates it. It does
 // NOT reload sshd - that's the operator's deliberate step, after confirming a
 // new session works (lock-out safety). Dry-run by default.
@@ -44,9 +75,13 @@ func gatewayHardenSSHD(args []string) int {
 	apply := fs.Bool("apply", false, "write the config (default: dry-run, print only)")
 	_ = fs.Parse(args)
 	target := filepath.Join(*dir, "nimblegate-git.conf")
+	conf, warn := hardeningConf()
+	if warn != "" {
+		fmt.Fprintln(os.Stderr, "WARNING: "+warn)
+	}
 
 	if !*apply {
-		fmt.Print(sshdHardeningConf)
+		fmt.Print(conf)
 		fmt.Fprintf(os.Stderr, "\nDRY RUN. Nothing written. Re-run with --apply to write %s\n", target)
 		return 0
 	}
@@ -54,7 +89,7 @@ func gatewayHardenSSHD(args []string) int {
 		fmt.Fprintf(os.Stderr, "harden-sshd: %v\n", err)
 		return 1
 	}
-	if err := os.WriteFile(target, []byte(sshdHardeningConf), 0o644); err != nil {
+	if err := os.WriteFile(target, []byte(conf), 0o644); err != nil {
 		fmt.Fprintf(os.Stderr, "harden-sshd: %v\n", err)
 		return 1
 	}
