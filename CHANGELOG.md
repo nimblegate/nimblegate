@@ -5,7 +5,7 @@ All notable changes to nimblegate will be documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.7.11] - 2026-12-04
 
 ### Security
 
@@ -28,6 +28,11 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **Weak keys are marked.** The SSH keys page warns on DSA keys and RSA keys
   under 3072 bits, with an ed25519 replacement command. ed25519 is not
   flagged: OpenSSH has no post-quantum key type yet.
+
+### Fixed
+
+- The demo snapshot build no longer deletes a `.git` folder in its output
+  directory.
 
 ### Added
 
