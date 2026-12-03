@@ -129,8 +129,17 @@ def fetch(url):
         return r.read()
 
 def main():
+    # Empty the output dir but keep .git: the README points OUT at the demo
+    # repo's checkout, and removing the dir took its history with it.
     if os.path.isdir(OUT):
-        shutil.rmtree(OUT)
+        for name in os.listdir(OUT):
+            if name == ".git":
+                continue
+            p = os.path.join(OUT, name)
+            if os.path.isdir(p) and not os.path.islink(p):
+                shutil.rmtree(p)
+            else:
+                os.remove(p)
     os.makedirs(os.path.join(OUT, "static"), exist_ok=True)
 
     for a in ASSETS:
