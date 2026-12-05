@@ -2,7 +2,7 @@
 
 > Git push guardrails for AI agents: block unsafe pushes consistently, forward safe ones, record every decision.
 
-Free and open source under the [GNU AGPL-3.0](LICENSE).
+Free and open source under the [GNU AGPL-3.0](LICENSE). If it helps you, a star helps others find it.
 
 **Status:** [![latest release](https://img.shields.io/github/v/release/nimblegate/nimblegate?label=release&color=555)](https://github.com/nimblegate/nimblegate/releases/latest) · used in production since early 2026
 
