@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package auth backs the v0.1.0 single-admin dashboard authentication:
 // bcrypt-hashed user credentials + server-side sessions, both in SQLite via
@@ -6,7 +6,7 @@
 // server-side sessions are simpler and trivially revocable.
 //
 // Scope is deliberately small: one admin user, no roles, no email reset, no
-// MFA. Multi-user / SSO / SAML / LDAP / MFA / audit are commercial-tier work.
+// MFA. Multi-user / SSO / SAML / LDAP / MFA are out of scope.
 package auth
 
 import (
@@ -92,7 +92,7 @@ var ErrUserNotFound = errors.New("user not found")
 // ErrBadPassword indicates the supplied password doesn't match the stored hash.
 var ErrBadPassword = errors.New("invalid credentials")
 
-// MinPasswordLen is the v0.1.0 minimum. Commercial-tier adds full policy.
+// MinPasswordLen is the v0.1.0 minimum.
 const MinPasswordLen = 8
 
 // MinUsernameLen + MaxUsernameLen bound usernames to typeable lengths.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package roi computes the gateway's "debugging time prevented" estimate from
 // the decision log: distinct blocking findings × per-frame hours-per-hit

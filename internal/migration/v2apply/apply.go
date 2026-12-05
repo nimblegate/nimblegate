@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package v2apply implements the set-union + explicit-destructive conflict
 // semantics for applying a v2 kit's selections into an operator's

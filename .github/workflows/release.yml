@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# SPDX-License-Identifier: AGPL-3.0-only
 name: Release
 
 on:
@@ -87,11 +87,6 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/nimblegate/nimblegate
-          # GitHub does not classify PolyForm, so the licence it reports is
-          # NOASSERTION - and these generated labels are applied after the
-          # Dockerfile's, overriding the correct one it sets. State it here.
-          labels: |
-            org.opencontainers.image.licenses=PolyForm-Noncommercial-1.0.0
           tags: |
             type=ref,event=tag
             type=semver,pattern={{version}}

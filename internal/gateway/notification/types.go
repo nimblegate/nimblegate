@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package notification implements the auto-PR + webhook rail per
 // docs/superpowers/specs/2026-06-04-auto-pr-and-webhook-design.md.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package analytics maintains a SQLite index of gateway decisions, derived from
 // the JSONL audit logs. The JSONL remains the source of truth; this DB is

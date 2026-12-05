@@ -10,9 +10,3 @@ body:
   - type: textarea
     attributes:
       label: Proposed solution (optional)
-  - type: checkboxes
-    attributes:
-      label: Tier
-      options:
-        - label: "I'd use this in the free tier"
-        - label: "I'd consider paying for this when commercial layer ships"

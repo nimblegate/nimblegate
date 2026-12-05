@@ -82,7 +82,7 @@ edit to `gwRootVars` plus rebuilding this kit. The kit's SVGs reference
 ## Bio paragraph (paste into every social profile)
 
 > Deterministic policy gate for git pushes: your AI agent commits,
-> nimblegate decides what reaches your real repo. Self-hosted, PolyForm Noncommercial.
+> nimblegate decides what reaches your real repo. Self-hosted, open source (AGPL-3.0).
 
 (157 chars; fits X bio at 160-char limit, LinkedIn tagline, dev.to bio,
 Bluesky description, GitHub org description.)

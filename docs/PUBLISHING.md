@@ -22,12 +22,11 @@ account that owns the package.
 - The repo's `.github/workflows/release.yml` declares `permissions: { contents: write, packages: write }`. *(Verify with `grep -A2 permissions .github/workflows/release.yml`, already in tree as of v0.1.0.)*
 - A real LICENSE file is in tree at the tag commit. GitHub Container Registry
   reads the licence label from the OCI image and surfaces it on the package
-  page; the existing `Dockerfile` sets `org.opencontainers.image.licenses="PolyForm-Noncommercial-1.0.0"`.
-  The workflow states it a second time (`release.yml`, the `meta` step's
-  `labels:`) because `docker/metadata-action` derives labels from GitHub's own
-  repo metadata and applies them *after* the Dockerfile's. GitHub does not
-  classify PolyForm, so what it derives is `NOASSERTION` - which is what
-  v0.1.0 through v0.4.2 published (fixed since). Check the label on a new package with
+  page; the `Dockerfile` sets `org.opencontainers.image.licenses="AGPL-3.0-only"`,
+  and `docker/metadata-action` in `release.yml` derives the same value from
+  GitHub's repo metadata (it applies its labels after the Dockerfile's). Up to
+  0.7.11 the project was PolyForm Noncommercial, which GitHub does not
+  classify, so `release.yml` set the label by hand. Check the label on a new package with
   `docker inspect --format '{{index .Config.Labels "org.opencontainers.image.licenses"}}' <image>`.
 
 ## Release flow

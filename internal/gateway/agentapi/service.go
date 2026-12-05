@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package agentapi exposes the gateway's decision analytics to AI agents:
 // deterministic aggregations over frame-validated audit data, served via REST

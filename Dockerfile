@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # nimblegate combined container - git push endpoint (sshd) + dashboard (HTTP),
 # both supervised by s6-overlay v3 (auto-restart on failure, per-service logs).
@@ -42,7 +42,7 @@ ARG TARGETARCH
 LABEL org.opencontainers.image.title="nimblegate" \
       org.opencontainers.image.description="Deterministic policy gate for AI-agent git pushes - sshd + dashboard in one container" \
       org.opencontainers.image.source="https://github.com/nimblegate/nimblegate" \
-      org.opencontainers.image.licenses="PolyForm-Noncommercial-1.0.0"
+      org.opencontainers.image.licenses="AGPL-3.0-only"
 
 # Runtime deps:
 #   openssh-server  - accepts git push over SSH

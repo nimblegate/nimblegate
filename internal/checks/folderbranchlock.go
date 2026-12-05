@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package checks contains built-in check functions for the V0 stdlib frames.
 // Each function implements engine.CheckFunc and is bound to its frame ID in

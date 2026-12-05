@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package checks holds the Go implementations of every stdlib frame's
 // check function. The package's helpers below are the canonical patterns

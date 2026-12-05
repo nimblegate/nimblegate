@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // NOTE: dashboard /policy renderer is being rewritten in T9-T11.
 // T9 = new policyVM shape. T10 = renderer (this file). T11 = htmx endpoints.

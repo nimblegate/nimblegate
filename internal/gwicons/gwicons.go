@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package gwicons is the dashboard's shared status-icon set: small inline SVGs
 // (1em, currentColor, stroke-based - matching the nav rail) used by the gateway

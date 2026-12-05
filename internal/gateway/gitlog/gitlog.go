@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package gitlog reads commit history from a bare git repo for the agent
 // "what changed" tool. Pure read: it runs `git log` only, via fixed argv (no

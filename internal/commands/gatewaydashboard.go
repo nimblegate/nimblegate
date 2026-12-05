@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package commands
 
@@ -443,9 +443,6 @@ func gatewayDashboard(args []string) int {
 
 		te := timeEstimatesHandlers{policyRoot: *policyRoot, token: token}
 		mux.HandleFunc("/policy/repo/time-estimates", te.update)
-
-		lh := licenseHandlers{policyRoot: *policyRoot, token: token}
-		mux.HandleFunc("/settings/license", lh.save)
 
 		wl := webLinksHandlers{policyRoot: *policyRoot, token: token}
 		mux.HandleFunc("/settings/weblinks", wl.save)

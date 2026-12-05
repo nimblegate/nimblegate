@@ -5,6 +5,22 @@ All notable changes to nimblegate will be documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] - 2026-12-05
+
+### Changed
+
+- nimblegate is now free and open source under the GNU AGPL-3.0
+  (`AGPL-3.0-only`), replacing PolyForm Noncommercial 1.0.0. Releases up to
+  0.7.11 keep their original license.
+- Dashboard: Settings > About shows the AGPL license with a source-code link
+  and a support link; the top-bar license badge is gone.
+
+### Removed
+
+- The commercial-license attestation: the About tab's Commercial license form,
+  `POST /settings/license` and reading `<policy-root>/license.toml`. An existing
+  `license.toml` is ignored and can be deleted.
+
 ## [0.7.11] - 2026-12-04
 
 ### Security

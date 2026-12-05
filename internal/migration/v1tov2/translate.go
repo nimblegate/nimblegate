@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package v1tov2 translates v1 appframes.toml configs into v2 axis-selection
 // shape. The canonical translation table is documented in the

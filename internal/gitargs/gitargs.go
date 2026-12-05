@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package gitargs reads a git command line the way git does, so checks see
 // the subcommand and its options whatever global options come first and

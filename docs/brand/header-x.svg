@@ -8,7 +8,7 @@
   Pair with avatar-x.svg.
   Rebuild PNG: rsvg-convert -w 1500 -h 500 header-x.svg -o header-x.png
 -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 500" width="1500" height="500" role="img" aria-label="A self-hosted gate for your AI coding agents. It checks every push against your rules before it reaches your real repo. Free for non-commercial use.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 500" width="1500" height="500" role="img" aria-label="A self-hosted gate for your AI coding agents. It checks every push against your rules before it reaches your real repo. Free and open source.">
   <title>A self-hosted gate for your AI coding agents</title>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1">
@@ -62,5 +62,5 @@
   <!-- Three-tier: what it is (hero, accent on "gate") / what it does / the licence, centred, clear of the avatar. -->
   <text x="750" y="206" text-anchor="middle" font-family="Montserrat, 'Helvetica Neue', system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="300" font-size="52" letter-spacing="0.5" fill="#e8f1fb">A self-hosted <tspan fill="#79c0ff">gate</tspan> for your AI coding agents</text>
   <text x="750" y="262" text-anchor="middle" font-family="Montserrat, 'Helvetica Neue', system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="300" font-size="29" letter-spacing="0.4" fill="#aebccb">It checks every push against your rules before it reaches your real repo</text>
-  <text x="750" y="308" text-anchor="middle" font-family="Montserrat, 'Helvetica Neue', system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="300" font-size="22" letter-spacing="0.5" fill="#7f93a6">Free for non-commercial use</text>
+  <text x="750" y="308" text-anchor="middle" font-family="Montserrat, 'Helvetica Neue', system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="300" font-size="22" letter-spacing="0.5" fill="#7f93a6">Free and open source (AGPL-3.0)</text>
 </svg>

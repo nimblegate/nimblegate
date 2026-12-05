@@ -36,8 +36,8 @@ Browser-only preferences. All values live in `localStorage`; nothing here syncs 
 
 License + project pointers:
 
-- **License**: nimblegate is licensed under **PolyForm Noncommercial 1.0.0**, a source-available license with free and unrestricted non-commercial use, today and for good. Commercial use requires a commercial license (email contact@nimblegate.com).
-- **Project**: GitHub source + releases, the nimblegate.com website, GitHub sponsors, security disclosures.
+- **License**: nimblegate is free and open source under the **GNU AGPL-3.0**, with a link to its source code. Companies that cannot use AGPL software can ask for a commercial license (contact@nimblegate.com).
+- **Project**: GitHub source + releases, the nimblegate.com website, how to support the project, security disclosures.
 - **Updates**: nimblegate never phones home or checks for updates. Watch the GitHub releases page to know when a new version is out.
 
 ## Common gotchas

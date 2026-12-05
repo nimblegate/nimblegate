@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Prints the CHANGELOG.md section for one version as release notes:
 #   awk -v v=0.4.8 -f .github/release-notes.awk CHANGELOG.md

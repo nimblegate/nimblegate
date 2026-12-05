@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package benchmark scores agent "cleanliness" from the gate's collected
 // decision data: given a config (scored frames, FP whitelist, run→agent/task/

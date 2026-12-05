@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package whitelist implements the project-level allow-list for frame
 // findings, per V0.5 spec §6.
