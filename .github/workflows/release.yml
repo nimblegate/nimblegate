@@ -87,6 +87,10 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/nimblegate/nimblegate
+          # metadata-action applies GitHub's license id (AGPL-3.0) after the
+          # Dockerfile's labels; state the exact SPDX id here.
+          labels: |
+            org.opencontainers.image.licenses=AGPL-3.0-only
           tags: |
             type=ref,event=tag
             type=semver,pattern={{version}}
