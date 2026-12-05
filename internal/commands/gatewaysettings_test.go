@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package commands
 
@@ -6,37 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"nimblegate/internal/gateway"
 )
-
-func TestRenderAboutTabEditableShowsForm(t *testing.T) {
-	html := renderAboutTab(gateway.License{}, true, "csrf-token-xyz")
-	for _, want := range []string{
-		"I hold a commercial license",
-		`name="order_ref"`,
-		"/settings/license",
-		"csrf-token-xyz",
-		"Get a license",
-	} {
-		if !strings.Contains(html, want) {
-			t.Errorf("editable about tab missing %q", want)
-		}
-	}
-}
-
-func TestRenderAboutTabReadOnlyHasNoWriteSurface(t *testing.T) {
-	html := renderAboutTab(gateway.License{Commercial: true, OrderRef: "LS-1"}, false, "csrf-token-xyz")
-	if strings.Contains(html, "hx-post") {
-		t.Errorf("read-only about tab must not contain hx-post")
-	}
-	if strings.Contains(html, "/settings/license") {
-		t.Errorf("read-only about tab must not reference the write route")
-	}
-	if !strings.Contains(html, "Commercial, licensed") {
-		t.Errorf("read-only about tab should state the current licensed status")
-	}
-}
 
 func TestSettingsPage_SystemTabDefault(t *testing.T) {
 	rec := httptest.NewRecorder()
@@ -96,11 +66,11 @@ func TestSettingsPage_AboutTab(t *testing.T) {
 	b := rec.Body.String()
 	for _, want := range []string{
 		`href="/settings?tab=about" class="autopr-tab active">About</a>`,
-		`>License<`, `PolyForm Noncommercial 1.0.0`,
+		`>License<`, `AGPL-3.0-only`, `>Source code</a>`,
 		`>Project<`,
 		`github.com/nimblegate/nimblegate`,
 		`nimblegate.com`,
-		`github.com/sponsors/nimblegate`,
+		`nimblegate.com/#support`,
 		`security@nimblegate.com`,
 		`releases page`,
 	} {

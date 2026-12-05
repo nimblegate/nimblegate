@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package config loads appframes.toml (per-project) and ~/.appframes/config.toml
 // (per-user) into typed Go structs.

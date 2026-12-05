@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package kits is the stdlib starter-kit registry. A kit is a
 // curated, fully-enumerated list of frame IDs that operators can

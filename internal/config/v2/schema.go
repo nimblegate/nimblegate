@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package v2 loads the v2 appframes.toml schema and exposes its content as a
 // typed Go struct. The v2 schema replaces the v1 flat kit abstraction with the

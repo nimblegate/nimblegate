@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package incident captures recurring footguns as durable notes that can be
 // promoted into stdlib-style frames. An incident file lives at

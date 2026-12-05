@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package glob compiles doublestar-style path globs (* / ** / ?) into
 // anchored regular expressions. Shared between internal/whitelist and

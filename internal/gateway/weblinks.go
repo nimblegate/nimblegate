@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package gateway
 
@@ -24,7 +24,7 @@ type WebHost struct {
 }
 
 // WebLinks is the operator's host mapping, stored in <policy-root>/weblinks.toml.
-// Dashboard-owned like license.toml, so a dashboard save never rewrites the
+// Dashboard-owned, so a dashboard save never rewrites the
 // operator-edited gateway.toml.
 type WebLinks struct {
 	Hosts []WebHost `toml:"host"`

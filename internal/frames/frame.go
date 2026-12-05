@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package frames defines the in-memory representation of a frame and
 // utilities for parsing frame markdown files (YAML frontmatter + body).

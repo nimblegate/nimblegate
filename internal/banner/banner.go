@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package banner renders the nimblegate context messages shown when a
 // gated command runs: a short header on every invocation, and a rich

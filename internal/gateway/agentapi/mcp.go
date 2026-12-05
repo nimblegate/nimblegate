@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package agentapi - minimal MCP JSON-RPC 2.0 server (Streamable HTTP,
 // plain application/json responses - no SSE). Ported from the sibling

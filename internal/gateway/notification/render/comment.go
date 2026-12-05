@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package render produces the markdown body of the PR sticky comment +
 // embeds the hidden JSON data block. Pure function over a notification.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package selection implements the negative-selection runner for frames:
 // each frame can declare positive (should-match) and negative (should-not-match)

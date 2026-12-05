@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package gitwrap installs the shell function that intercepts git commands
 // and routes destructive ones through `nimblegate git`.

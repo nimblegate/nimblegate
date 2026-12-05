@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package auth
 
@@ -116,7 +116,7 @@ func ConsumeSetupToken(policyRoot, presented string) (bool, error) {
 }
 
 // DeleteSetupToken removes the file if present. Used when the first admin
-// user is created via a different path (CLI seed, future commercial bootstrap)
+// user is created via a different path (e.g. CLI seed)
 // to prevent a leftover token from being claimable.
 func DeleteSetupToken(policyRoot string) error {
 	err := os.Remove(SetupTokenPath(policyRoot))

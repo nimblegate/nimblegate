@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package tasks turns the per-run findings of `nimblegate check` into a
 // persistent, shrinking task-list. Each finding gets a stable identity that

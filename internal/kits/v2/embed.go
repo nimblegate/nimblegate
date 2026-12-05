@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package v2 is the v2 kit catalog: named pre-filled axis-selection bundles
 // operators can apply via `nimblegate kits apply <kit_id>` to bootstrap an

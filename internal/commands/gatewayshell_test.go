@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package commands
 
@@ -100,17 +100,11 @@ func TestGatewayMode(t *testing.T) {
 	}
 }
 
-func TestLicenseBadgeRendersPerState(t *testing.T) {
+func TestTopBarHasNoLicenseBadge(t *testing.T) {
 	rec := httptest.NewRecorder()
-	renderGwShell(rec, gwLayout{Title: "t", Chrome: chromeData{LicenseCommercial: false}})
-	if !strings.Contains(rec.Body.String(), "Non-commercial use") {
-		t.Errorf("default chrome should show the non-commercial badge")
-	}
-
-	rec2 := httptest.NewRecorder()
-	renderGwShell(rec2, gwLayout{Title: "t", Chrome: chromeData{LicenseCommercial: true}})
-	if !strings.Contains(rec2.Body.String(), ">Licensed<") {
-		t.Errorf("commercial chrome should show the Licensed badge")
+	renderGwShell(rec, gwLayout{Title: "t"})
+	if strings.Contains(rec.Body.String(), "gw-licbadge") || strings.Contains(rec.Body.String(), "Non-commercial") {
+		t.Errorf("top bar should carry no license badge")
 	}
 }
 

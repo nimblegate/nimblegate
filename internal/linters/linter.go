@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package linters drives the project's language-native linters and normalizes
 // their findings into engine.CheckResult so they flow through the same audit +

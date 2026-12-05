@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package auditanalyze runs retrospective pattern detection over the
 // nimblegate audit log. It surfaces three classes of finding:
