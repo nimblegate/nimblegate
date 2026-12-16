@@ -5,6 +5,20 @@ All notable changes to nimblegate will be documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Gateway: a push that rewrites the history of a protected branch (main,
+  master, and anything in `delete-protected-refs`) is rejected with
+  `gateway/protected-ref-rewrite`. Before, the gate accepted it, its copy was
+  rewritten, and the relay to the upstream failed without telling the pusher.
+
+### Fixed
+
+- `git/no-force-push-main` doc listed `release/*`; the frame protects main,
+  master, trunk, production and prod.
+
 ## [0.8.0] - 2026-12-05
 
 ### Changed

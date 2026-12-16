@@ -17,7 +17,10 @@ import (
 // resultsByRef holds the check results for each GATED ref (keyed by full ref
 // name). The orchestrator runs the check and, on a check failure, inserts a
 // synthetic OutcomeError result so this stays the single decision point.
-func Decide(p Policy, refs []RefUpdate, resultsByRef map[string][]engine.CheckResult) Decision {
+//
+// histories holds the ancestry verdict for updates to protected refs (see
+// checkProtectedHistory); nil when there are none.
+func Decide(p Policy, refs []RefUpdate, resultsByRef map[string][]engine.CheckResult, histories map[string]HistoryCheck) Decision {
 	if !p.Enabled {
 		return Decision{Accept: true}
 	}
@@ -42,6 +45,26 @@ func Decide(p Policy, refs []RefUpdate, resultsByRef map[string][]engine.CheckRe
 				})
 			}
 			continue
+		}
+		if h, ok := histories[r.Name]; ok {
+			switch {
+			case h.Err != nil:
+				// Fail closed like a scan failure: neutral line to the pusher,
+				// the cause operator-side.
+				reject = true
+				scanFailed = true
+				if !scanRefSeen[r.Name] {
+					scanRefSeen[r.Name] = true
+					msgs = append(msgs, fmt.Sprintf("%s: rejected", r.Name))
+				}
+				scanFailures = append(scanFailures, fmt.Sprintf("%s: ERROR [%s] history check: %v", r.Name, ProtectedRewriteID, h.Err))
+				findings = append(findings, Finding{ID: ProtectedRewriteID, Severity: "ERROR", Message: "history check failed: " + boundMessage(h.Err.Error())})
+			case h.Rewritten:
+				reason := "rewriting the history of a protected branch is not allowed; pull, merge and push a new commit"
+				reject = true
+				msgs = append(msgs, fmt.Sprintf("%s: BLOCK [%s] %s", r.Name, ProtectedRewriteID, reason))
+				findings = append(findings, Finding{ID: ProtectedRewriteID, Severity: "BLOCK", Message: r.Name + ": " + reason})
+			}
 		}
 		if !isGatedRef(p, r.Name) {
 			continue

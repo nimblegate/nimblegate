@@ -185,6 +185,29 @@ func TestEndToEnd_gateThenRelay(t *testing.T) {
 	if got := strings.TrimSpace(mustGit(t, upstreamDir, "--git-dir", upstreamDir, "rev-parse", "refs/heads/feature/x")); got != dirtySHA {
 		t.Fatalf("upstream feature/x = %q, want relayed dirty %q", got, dirtySHA)
 	}
+
+	// 8. Forced push that drops main's history (through the real hook, with
+	// git's object quarantine) -> rejected; neither the gate nor the upstream
+	// moves.
+	mustGit(t, work, "checkout", "-q", "--orphan", "rewrite")
+	mustGit(t, work, "rm", "-rqf", "--cached", ".")
+	if err := os.WriteFile(filepath.Join(work, "new.txt"), []byte("rewritten\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mustGit(t, work, "add", "new.txt")
+	mustGit(t, work, "commit", "-qm", "rewritten history")
+	forceOut, err := tryGit(work, "push", "--force", "origin", "HEAD:refs/heads/main")
+	if err == nil {
+		t.Fatalf("forced push rewriting protected main should FAIL but succeeded\n%s", forceOut)
+	}
+	if !strings.Contains(forceOut, ProtectedRewriteID) {
+		t.Fatalf("rejection output should name %s; got:\n%s", ProtectedRewriteID, forceOut)
+	}
+	for _, dir := range []string{gatewayBare, upstreamDir} {
+		if got := strings.TrimSpace(mustGit(t, dir, "--git-dir", dir, "rev-parse", "refs/heads/main")); got != cleanSHA {
+			t.Fatalf("%s main = %q after rejected rewrite, want unchanged %q", dir, got, cleanSHA)
+		}
+	}
 }
 
 // TestEndToEnd_tuningDemotesGate proves the policy-tuning linchpin: a severity

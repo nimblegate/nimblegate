@@ -151,7 +151,11 @@ func RunPreReceive(d PreReceiveDeps, stdin io.Reader, stdout io.Writer) int {
 		}
 	}
 
-	dec := Decide(d.Policy, refs, resultsByRef)
+	var histories map[string]HistoryCheck
+	if d.Policy.Enabled {
+		histories = checkProtectedHistory(context.Background(), d.GitDir, d.Policy, refs)
+	}
+	dec := Decide(d.Policy, refs, resultsByRef, histories)
 
 	// Overlaps are advisory and operator-side only: enforce-mode accepts get
 	// them recorded, nothing reaches the pusher, and a failed or slow check
