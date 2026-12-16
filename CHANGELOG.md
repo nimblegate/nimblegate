@@ -5,7 +5,7 @@ All notable changes to nimblegate will be documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.8.1] - 2026-12-17
 
 ### Added
 
@@ -13,6 +13,17 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   master, and anything in `delete-protected-refs`) is rejected with
   `gateway/protected-ref-rewrite`. Before, the gate accepted it, its copy was
   rewritten, and the relay to the upstream failed without telling the pusher.
+
+### Security
+
+- Built with Go 1.27.5 (fixes in net/http, encoding/json and mime/multipart)
+  and golang.org/x/net 0.65.0.
+
+### Changed
+
+- Docker image: runtime base is Alpine 3.25; the image's license label is
+  `AGPL-3.0-only`.
+- Dependencies: goldmark 1.8.8, x/crypto 0.62.0, modernc.org/sqlite 1.64.0.
 
 ### Fixed
 
