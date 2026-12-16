@@ -127,7 +127,7 @@ func PreviewPolicy(in PreviewInput) PreviewResult {
 func runPreview(in PreviewInput, ref, rev string) PreviewResult {
 	res := PreviewResult{Ref: ref, Rev: rev}
 	results := previewScan(in, rev)
-	dec := Decide(in.Policy, []RefUpdate{{OldRev: zeroRev, NewRev: rev, Name: ref}}, map[string][]engine.CheckResult{ref: results})
+	dec := Decide(in.Policy, []RefUpdate{{OldRev: zeroRev, NewRev: rev, Name: ref}}, map[string][]engine.CheckResult{ref: results}, nil)
 	if dec.ScanFailed {
 		res.ScanError = strings.Join(dec.ScanFailures, "; ")
 		return res

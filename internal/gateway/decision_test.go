@@ -32,25 +32,25 @@ func TestDecide(t *testing.T) {
 
 	if d := Decide(p, []RefUpdate{main}, map[string][]engine.CheckResult{
 		"refs/heads/main": {warn("convention/x")},
-	}); !d.Accept {
+	}, nil); !d.Accept {
 		t.Errorf("WARN-only on protected ref should accept; got %+v", d)
 	} else if !hasFinding(d.Findings, "convention/x", "WARN") {
 		t.Errorf("WARN result must appear in Findings as WARN; got %+v", d.Findings)
 	}
 	if d := Decide(p, []RefUpdate{main}, map[string][]engine.CheckResult{
 		"refs/heads/main": {block("security/x")},
-	}); d.Accept || len(d.Messages) == 0 {
+	}, nil); d.Accept || len(d.Messages) == 0 {
 		t.Errorf("BLOCK on protected ref should reject with messages; got %+v", d)
 	} else if !hasFinding(d.Findings, "security/x", "BLOCK") {
 		t.Errorf("BLOCK result must also appear in Findings as BLOCK; got %+v", d.Findings)
 	}
 	if d := Decide(p, []RefUpdate{main}, map[string][]engine.CheckResult{
 		"refs/heads/main": {{FrameID: "engine", Outcome: engine.OutcomeError, Reason: "check failed"}},
-	}); d.Accept {
+	}, nil); d.Accept {
 		t.Error("ERROR result must fail closed (reject)")
 	}
 	feat := RefUpdate{Name: "refs/heads/feature/y", OldRev: "a", NewRev: "b"}
-	if d := Decide(p, []RefUpdate{feat}, map[string][]engine.CheckResult{}); !d.Accept {
+	if d := Decide(p, []RefUpdate{feat}, map[string][]engine.CheckResult{}, nil); !d.Accept {
 		t.Error("non-protected ref should accept (free flow)")
 	}
 }
@@ -60,7 +60,7 @@ func TestDecide_disabledRepoPassesThrough(t *testing.T) {
 	main := RefUpdate{Name: "refs/heads/main", OldRev: "a", NewRev: "b"}
 	if d := Decide(p, []RefUpdate{main}, map[string][]engine.CheckResult{
 		"refs/heads/main": {block("security/x")},
-	}); !d.Accept {
+	}, nil); !d.Accept {
 		t.Error("disabled repo must pass through even with a BLOCK")
 	}
 }
@@ -68,7 +68,7 @@ func TestDecide_disabledRepoPassesThrough(t *testing.T) {
 func TestDecide_deleteProtectedRejected(t *testing.T) {
 	p := Policy{Enabled: true, ProtectedRefs: []string{"refs/heads/main"}}
 	del := RefUpdate{Name: "refs/heads/main", OldRev: "a", NewRev: zeroRev}
-	d := Decide(p, []RefUpdate{del}, map[string][]engine.CheckResult{})
+	d := Decide(p, []RefUpdate{del}, map[string][]engine.CheckResult{}, nil)
 	if d.Accept {
 		t.Error("deleting a protected ref must be rejected (destructive)")
 	}
@@ -81,23 +81,23 @@ func TestDecide_deleteFeatureBranchAllowed(t *testing.T) {
 	// refs/heads/* gates ALL branches' content, but delete-protection covers only
 	// the default branch, so a feature branch stays deletable.
 	p := Policy{Enabled: true, ProtectedRefs: []string{"refs/heads/*"}}
-	if d := Decide(p, []RefUpdate{{Name: "refs/heads/feature-x", OldRev: "a", NewRev: zeroRev}}, map[string][]engine.CheckResult{}); !d.Accept {
+	if d := Decide(p, []RefUpdate{{Name: "refs/heads/feature-x", OldRev: "a", NewRev: zeroRev}}, map[string][]engine.CheckResult{}, nil); !d.Accept {
 		t.Errorf("deleting a gated-but-not-delete-protected feature branch must be allowed; got %+v", d.Findings)
 	}
-	if d := Decide(p, []RefUpdate{{Name: "refs/heads/main", OldRev: "a", NewRev: zeroRev}}, map[string][]engine.CheckResult{}); d.Accept {
+	if d := Decide(p, []RefUpdate{{Name: "refs/heads/main", OldRev: "a", NewRev: zeroRev}}, map[string][]engine.CheckResult{}, nil); d.Accept {
 		t.Error("deleting main (always protected) must still be rejected")
 	}
 }
 
 func TestDecide_deleteProtectedRefsAddsToDefault(t *testing.T) {
 	p := Policy{Enabled: true, ProtectedRefs: []string{"refs/heads/*"}, DeleteProtectedRefs: []string{"refs/heads/release/*"}}
-	if d := Decide(p, []RefUpdate{{Name: "refs/heads/release/1.0", OldRev: "a", NewRev: zeroRev}}, map[string][]engine.CheckResult{}); d.Accept {
+	if d := Decide(p, []RefUpdate{{Name: "refs/heads/release/1.0", OldRev: "a", NewRev: zeroRev}}, map[string][]engine.CheckResult{}, nil); d.Accept {
 		t.Error("a ref matching DeleteProtectedRefs must be undeletable")
 	}
-	if d := Decide(p, []RefUpdate{{Name: "refs/heads/main", OldRev: "a", NewRev: zeroRev}}, map[string][]engine.CheckResult{}); d.Accept {
+	if d := Decide(p, []RefUpdate{{Name: "refs/heads/main", OldRev: "a", NewRev: zeroRev}}, map[string][]engine.CheckResult{}, nil); d.Accept {
 		t.Error("main stays protected even when DeleteProtectedRefs is set")
 	}
-	if d := Decide(p, []RefUpdate{{Name: "refs/heads/feature-y", OldRev: "a", NewRev: zeroRev}}, map[string][]engine.CheckResult{}); !d.Accept {
+	if d := Decide(p, []RefUpdate{{Name: "refs/heads/feature-y", OldRev: "a", NewRev: zeroRev}}, map[string][]engine.CheckResult{}, nil); !d.Accept {
 		t.Error("a feature branch not in the protected set must be deletable")
 	}
 }
@@ -163,7 +163,7 @@ func TestDecide_findingCarriesLinterOrigin(t *testing.T) {
 			{FrameID: "app-correctness/dynamic-env-declared", Outcome: engine.OutcomeWarn, Reason: "undeclared env"},
 		},
 	}
-	d := Decide(p, refs, results)
+	d := Decide(p, refs, results, nil)
 
 	origins := map[string]string{}
 	for _, f := range d.Findings {

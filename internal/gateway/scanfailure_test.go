@@ -62,7 +62,7 @@ func TestDecide_ScanFailureRejectsButKeepsDetailOperatorSide(t *testing.T) {
 	refs := []RefUpdate{{Name: "refs/heads/main", OldRev: zeroRev, NewRev: "abc123"}}
 	dec := Decide(p, refs, map[string][]engine.CheckResult{
 		"refs/heads/main": {{FrameID: ScanFailedID, Outcome: engine.OutcomeError, Reason: "materialize: untar: exit status 2: tar: No space left on device"}},
-	})
+	}, nil)
 
 	if dec.Accept {
 		t.Fatal("a push the gate could not scan must be rejected, not accepted")
@@ -93,7 +93,7 @@ func TestDecide_PolicyBlockStillReachesThePusher(t *testing.T) {
 	refs := []RefUpdate{{Name: "refs/heads/main", OldRev: zeroRev, NewRev: "abc123"}}
 	dec := Decide(p, refs, map[string][]engine.CheckResult{
 		"refs/heads/main": {{FrameID: "security/x", Outcome: engine.OutcomeBlock, Reason: "key.pem:1 - PEM key"}},
-	})
+	}, nil)
 	if dec.ScanFailed || len(dec.ScanFailures) != 0 {
 		t.Error("a frame finding is not a scan failure")
 	}

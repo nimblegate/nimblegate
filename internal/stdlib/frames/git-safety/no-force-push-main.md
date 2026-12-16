@@ -23,8 +23,13 @@ selection-stats:
 # No force-push to main
 
 Block `git push --force` (or `-f`) against protected branches (main, master,
-trunk, release/*). This is the most common irreversible destruction of public
-history.
+trunk, production, prod). This is the most common irreversible destruction of
+public history.
+
+This frame runs on the dev box, before the push leaves. The gateway also
+refuses a push that drops commits from main, master or a branch listed in
+`delete-protected-refs`, whether or not this frame runs
+(`gateway/protected-ref-rewrite`).
 
 ## When it fires
 
