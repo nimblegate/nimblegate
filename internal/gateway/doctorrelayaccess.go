@@ -156,6 +156,11 @@ func relayAccount(profile InstallProfile, bareDir string) (relayIdentity, string
 		id, err := relayUserFromSocket(sock)
 		return id, sock, err
 	}
+	// A hook with no socket still relays through a running service.
+	if sock := RelaySocketPath(); RelaySocketAvailable(sock) {
+		id, err := relayUserFromSocket(sock)
+		return id, sock, err
+	}
 	if profile.HasRelayBackstop && profile.RelayUnit != "" {
 		id, err := relayUserFromUnit(profile.RelayUnit)
 		return id, profile.RelayUnit, err
@@ -241,6 +246,9 @@ func relayAccessFix(fi os.FileInfo, path string, id relayIdentity) string {
 // world-readable, hands it back.
 func doctorCheckCredentialOwner(add func(DoctorCheck), cfg DoctorConfig, repo, bareDir string) {
 	sock := relaySocketFromHook(bareDir)
+	if sock == "" && RelaySocketAvailable(RelaySocketPath()) {
+		sock = RelaySocketPath()
+	}
 	if sock == "" {
 		return
 	}
@@ -259,10 +267,10 @@ func doctorCheckCredentialOwner(add func(DoctorCheck), cfg DoctorConfig, repo, b
 	}
 	if st.Uid == id.uid && fi.Mode().Perm()&0o077 == 0 {
 		add(DoctorCheck{Repo: repo, Name: "Credential owner", Status: DoctorOK,
-			Reason: fmt.Sprintf("only the relay user %s can read the upstream credential", id.name)})
+			Reason: fmt.Sprintf("hardened: only the relay user %s can read the upstream token", id.name)})
 		return
 	}
-	add(DoctorCheck{Repo: repo, Name: "Credential owner", Status: DoctorWarn,
-		Reason: fmt.Sprintf("pushes relay through %s, but %s is owned by uid %d with mode %o, so more than the relay user %s can read the upstream token (a credential saved from the dashboard is written as the dashboard's user)", sock, path, st.Uid, fi.Mode().Perm(), id.name),
-		Fix:    fmt.Sprintf("chown %s %s && chmod 0600 %s", id.name, path, path)})
+	add(DoctorCheck{Repo: repo, Name: "Credential owner", Status: DoctorInfo,
+		Reason: fmt.Sprintf("standard: pushes relay through %s, and the dashboard's user can also read %s (uid %d, mode %o)", sock, path, st.Uid, fi.Mode().Perm()),
+		Fix:    fmt.Sprintf("to keep the token from the account pushes land as, switch to hardened: the Repos page's Upstream tokens panel, or `nimblegate gateway tokens --mode hardened %s`", repo)})
 }

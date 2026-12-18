@@ -174,10 +174,16 @@ func (s Skeleton) Repair(repo, operation string) error {
 		if err != nil {
 			return err
 		}
-		cred, _ := FileCredentialStore{Root: s.PolicyRoot}.Load(repo)
 		bare := filepath.Join(s.ReposRoot, repo+".git")
-		if _, err := SeedFromUpstream(bare, pol.UpstreamURL, cred); err != nil {
-			return err
+		if sock := RelaySocketPath(); CredentialHeldByRelay(s.PolicyRoot, repo, sock) {
+			if _, err := SyncThroughRelay(sock, bare, repo); err != nil {
+				return err
+			}
+		} else {
+			cred, _ := FileCredentialStore{Root: s.PolicyRoot}.Load(repo)
+			if _, err := SeedFromUpstream(bare, pol.UpstreamURL, cred); err != nil {
+				return err
+			}
 		}
 		if err := os.Remove(filepath.Join(s.PolicyRoot, repo, seedPendingMarker)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err

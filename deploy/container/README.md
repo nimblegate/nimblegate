@@ -15,7 +15,8 @@ deploy/container/
     ├── user/contents.d/              services enabled in the default bundle
     │   ├── init-host-keys
     │   ├── sshd
-    │   └── dashboard
+    │   ├── dashboard
+    │   └── relay
     ├── init-host-keys/               oneshot: generate ssh host keys + sshd_config
     │   ├── type                      "oneshot"
     │   └── up                        script (runs once at container start)
@@ -23,17 +24,22 @@ deploy/container/
     │   ├── type                      "longrun"
     │   ├── run                       exec sshd -D -e
     │   └── dependencies.d/init-host-keys   sshd waits for host keys
-    └── dashboard/                    longrun: nimblegate gateway dashboard, auto-restart
+    ├── dashboard/                    longrun: nimblegate gateway dashboard, auto-restart
+    │   ├── type                      "longrun"
+    │   ├── run                       exec s6-setuidgid git nimblegate …
+    │   └── dependencies.d/init-host-keys   dashboard waits for init (chown of /srv/gateway/cfg)
+    └── relay/                        longrun: nimblegate gateway relay-service as nbg-relay
         ├── type                      "longrun"
-        ├── run                       exec s6-setuidgid git nimblegate …
-        └── dependencies.d/init-host-keys   dashboard waits for init (chown of /srv/gateway/cfg)
+        ├── run                       exec s6-setuidgid nbg-relay nimblegate … (socket /run/nimblegate/relay.sock)
+        └── dependencies.d/init-host-keys   relay waits for init (cfg permissions, socket dir)
 ```
 
 ## Service dependencies
 
 ```
 init-host-keys ──┬──→ sshd
-                 └──→ dashboard
+                 ├──→ dashboard
+                 └──→ relay
 ```
 
 `init-host-keys` runs once and exits; `sshd` and `dashboard` start in parallel

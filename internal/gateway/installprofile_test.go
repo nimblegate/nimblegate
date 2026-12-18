@@ -30,8 +30,8 @@ func TestInstallProfilesAreComplete(t *testing.T) {
 	// The backstop is reported only where one exists, and never with a command:
 	// starting it needs the relay user provisioned first, so a one-liner would
 	// be advice that silently does nothing.
-	if ProfileContainer.HasRelayBackstop {
-		t.Error("the image ships no relay-service; it must not report a backstop")
+	if !ProfileContainer.HasRelayBackstop {
+		t.Error("the image runs the relay service since 0.8.3; the backstop is reportable there")
 	}
 	if !ProfileBareMetal.HasRelayBackstop {
 		t.Error("bare metal ships nimblegate-relay.service; the backstop is reportable there")
@@ -42,7 +42,7 @@ func TestInstallProfilesAreComplete(t *testing.T) {
 		t.Error("bare metal names no relay unit; the relay-access check cannot find the backstop's user")
 	}
 	if ProfileContainer.RelayUnit != "" {
-		t.Error("the image ships no relay unit")
+		t.Error("the image ships no systemd unit; doctor finds the relay user from the socket")
 	}
 }
 

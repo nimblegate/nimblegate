@@ -3,8 +3,10 @@
 package commands
 
 import (
+	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"net"
 	"os"
 	"os/user"
@@ -12,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"nimblegate/internal/engine"
@@ -141,7 +144,7 @@ func runGateCheck(root string, history bool) ([]engine.CheckResult, []engine.Sup
 // Gateway dispatches `nimblegate gateway <sub>`.
 func Gateway(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: nimblegate gateway <add|archive|delete|restore|rescan|migrate-layout|pre-receive|post-receive|relay-service|harden-sshd|shell|access|doctor|dashboard|setup-token|analytics|token|bind|tls-setup|benchmark> ...")
+		fmt.Fprintln(os.Stderr, "usage: nimblegate gateway <add|archive|delete|restore|rescan|migrate-layout|pre-receive|post-receive|relay-service|tokens|harden-sshd|shell|access|doctor|dashboard|setup-token|analytics|token|bind|tls-setup|benchmark> ...")
 		return 2
 	}
 	sub, rest := args[0], args[1:]
@@ -178,6 +181,8 @@ func Gateway(args []string) int {
 		return gatewayBenchmark(rest)
 	case "relay-service":
 		return gatewayRelayService(rest)
+	case "tokens":
+		return gatewayTokens(rest)
 	case "harden-sshd":
 		return gatewayHardenSSHD(rest)
 	case "shell":
@@ -334,9 +339,21 @@ func gatewayPostReceive(args []string) int {
 	// so this (git-side) process must NOT read it. Only load the credential for
 	// the legacy inline-relay path (no socket configured).
 	relaySocket := os.Getenv("NBG_RELAY_SOCKET")
+	if relaySocket == "" && !gateway.IsLocalUpstream(pol.UpstreamURL) && gateway.RelaySocketAvailable(gateway.DefaultRelaySocket) {
+		// A hook written without a socket still uses a running relay service,
+		// so a container or install that gains one needs no hook rewrite. A
+		// local-path upstream keeps relaying inline: the hook's user owns it.
+		relaySocket = gateway.DefaultRelaySocket
+	}
 	var cred string
 	if relaySocket == "" {
-		cred, _ = gateway.FileCredentialStore{Root: policyRoot}.Load(repo)
+		var cerr error
+		cred, cerr = gateway.FileCredentialStore{Root: policyRoot}.Load(repo)
+		if errors.Is(cerr, fs.ErrPermission) {
+			// A hardened token is the relay user's alone, so relaying as this
+			// user can only fail; say why instead of a bare auth error.
+			fmt.Fprintf(os.Stderr, "nimblegate: relay FAILED for %s: its upstream token is hardened (readable by the relay user only), but the relay service at %s cannot be reached; the gateway kept your push and retries once the service runs\n", repo, gateway.RelaySocketPath())
+		}
 	}
 	gitDir := gitDirFromEnv()
 	// git invokes hooks with GIT_DIR="." (relative) and cwd inside the bare;
@@ -406,6 +423,12 @@ func gatewayRelayService(args []string) int {
 			fmt.Fprintf(os.Stderr, "gateway relay-service: chown socket group: %v\n", err)
 			return 1
 		}
+		// The group must also be able to enter the socket's directory:
+		// systemd's RuntimeDirectory is created owner-group 0750, which left
+		// git unable to reach a group-git socket inside it.
+		if err := ensureGroupCanEnter(filepath.Dir(*socket), gid); err != nil {
+			fmt.Fprintf(os.Stderr, "gateway relay-service: socket directory %s: %v (the %s group cannot reach the socket)\n", filepath.Dir(*socket), err, *socketGroup)
+		}
 	}
 	fmt.Fprintf(os.Stderr, "nimblegate gateway relay-service: listening on %s (policy-root=%s repos-root=%s)\n", *socket, *policyRoot, *reposRoot)
 	// Reconciler backstop: periodically re-push any ref the upstream is missing
@@ -454,7 +477,13 @@ func gatewayRelayService(args []string) int {
 			}
 		}()
 	}
-	svc := &gateway.RelayService{Resolve: gateway.NewRepoResolver(*reposRoot, *policyRoot)}
+	fetch, fetchDone := gateway.NewStagingFetcher(*reposRoot, *policyRoot)
+	svc := &gateway.RelayService{
+		Resolve:       gateway.NewRepoResolver(*reposRoot, *policyRoot),
+		SetCredential: gateway.NewCredentialWriter(*reposRoot, *policyRoot),
+		Fetch:         fetch,
+		FetchDone:     fetchDone,
+	}
 	if err := svc.Serve(ln); err != nil {
 		fmt.Fprintf(os.Stderr, "gateway relay-service: %v\n", err)
 		return 1
@@ -703,4 +732,26 @@ func checkRepoName(cmd, name string) bool {
 		return false
 	}
 	return true
+}
+
+// ensureGroupCanEnter gives gid search access to dir when it lacks it: by
+// owning the directory's group, or else by opening search to all (the socket
+// inside stays owner+group only).
+func ensureGroupCanEnter(dir string, gid int) error {
+	fi, err := os.Stat(dir)
+	if err != nil {
+		return err
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		return nil
+	}
+	mode := fi.Mode().Perm()
+	if (int(st.Gid) == gid && mode&0o010 != 0) || mode&0o001 != 0 {
+		return nil
+	}
+	if os.Chown(dir, -1, gid) == nil {
+		return os.Chmod(dir, mode|0o050)
+	}
+	return os.Chmod(dir, mode|0o001)
 }

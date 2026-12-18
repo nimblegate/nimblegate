@@ -425,6 +425,17 @@ const gwShellStyle = `<style>
  .gw-repos-table th{text-align:left;color:var(--gw-text-muted);font-size:12px;font-weight:600;padding:6px 10px;border-bottom:1px solid var(--gw-border-soft)}
  .gw-repos-table td{padding:7px 10px;border-bottom:1px solid var(--gw-border-subtle);vertical-align:middle;font-size:13px}
  .gw-repos-table tr:hover td{background:var(--gw-bg-panel)}
+ /* Repo table: each repo is a tbody holding its row and its Edit settings
+    row, so similar names can't be mixed up - a rule between repos, shading
+    on every other repo, and both rows light up together on hover. */
+ .gw-repos-table tbody.gw-repo-group{border-top:2px solid var(--gw-border)}
+ .gw-repos-table thead+tbody.gw-repo-group{border-top:0}
+ .gw-repos-table tbody.gw-repo-group td{border-bottom:0}
+ .gw-repos-table tbody.gw-repo-group td:first-child{border-left:3px solid transparent}
+ .gw-repos-table tbody.gw-repo-group:nth-of-type(even) td{background:var(--gw-bg-panel)}
+ .gw-repos-table tbody.gw-repo-group:hover td{background:var(--gw-bg-control)}
+ .gw-repos-table tbody.gw-repo-group:hover td:first-child{border-left-color:var(--gw-accent)}
+ .gw-repos-table .gw-repos-settings-row td{padding:0 16px 10px 10px}
  .gw-repos-table .gw-repos-url,.gw-repos-table .gw-repos-refs{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:var(--gw-text-soft)}
  /* Stack per-row actions vertically so Edit policy / Rotate credential /
     Archive don't render as one bunched blob in the cell. Each action

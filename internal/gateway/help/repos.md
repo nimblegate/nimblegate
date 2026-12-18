@@ -5,7 +5,7 @@ The repos page is where you register a repo for the gateway to guard and manage 
 ## Per-row actions
 
 - **Edit policy**: links to [/policy?repo=&lt;name&gt;](/policy) where kits, frame toggles, severity overrides, and whitelist live.
-- **Edit repo settings**: a collapsible under each repo row to change the **upstream URL** and **protected refs** in place (no delete + re-add). Use `refs/heads/*` to gate every branch (needed for the auto-PR flow). This gates push **content**; branch **deletion** is controlled separately, so `main` stays protected while feature branches gated via `refs/heads/*` remain deletable. Name and credential aren't edited here (rename = delete + re-add; the credential has its own rotate form).
+- **Edit repo settings**: a collapsible under each repo row to change the **upstream URL** and **protected refs** in place (no delete + re-add). Use `refs/heads/*` to gate every branch (needed for the auto-PR flow). This gates push **content**; branch **deletion** is controlled separately, so `main` stays protected while feature branches gated via `refs/heads/*` remain deletable. Name and token aren't edited here (rename = delete + re-add; tokens are in the **Upstream tokens** panel).
 - **Archive**: soft-removes from the active list; files preserved in `_repos/`. Pushes fail until restored. Archived repos appear in a collapsible panel at the bottom; **Restore** moves them back.
 - **Delete permanently** (archived rows only): the irreversible counterpart to Archive - removes the bare repo (all git history) and the policy/credential dir, freeing the name **and** the upstream URL for re-registration. The upstream remote and other repos are untouched. Use this to fix a mis-registered repo (wrong name, wrong upstream): Archive it, then Delete permanently, then add it again cleanly. Confirm-gated; there is no undo.
 
@@ -16,6 +16,7 @@ The "+ Add new repo to gateway" form takes:
 - **Name**: letters, numbers, hyphens, underscores. Must be **unique** - registering a name that already exists is rejected with a visible error (no silent no-op). This becomes the push path `<name>.git`.
 - **Upstream URL**: use **HTTPS** (`https://github.com/you/app.git`) - the container relays over HTTPS only, and a PAT authenticates it, including **private** repos. The container ships **without an SSH client by design** (minimal image, smaller attack surface), so an `ssh://` / `git@…` upstream is **rejected at registration** - use HTTPS. (Relaying an SSH upstream via a deploy key is possible only if you add an ssh client to the container image yourself - an opt-in operator task, not the default.) Registering the same upstream under a second name is also blocked (almost always a mistake).
 - **Upstream credential**: for an HTTPS upstream, a **Personal Access Token** scoped to **write that repo** - GitHub fine-grained: *Contents → Read and write*; GitHub classic: `repo`; Gitea: `write:repository`; GitLab: `write_repository`. Stored mode 0640 (no world read; the relay user reads it through the gateway group), never logged. *(A PAT is ignored for an `ssh://` upstream - that path uses a deploy key, not a token.)*
+- **Upstream tokens** (panel above the repo table): each repo's token state and mode, never the token itself, and one form to set or rotate a push token, switch a repo between **standard** and **hardened**, and add a **comment token**. Hardened hands the token to the relay service, which stores it readable by the relay user only (offered only while the relay service answers; switching back needs the token pasted again). A hardened repo posts PR comments only with a comment token that can comment but not push - Gitea: `repository` Read + `issue` Read and Write; GitHub fine-grained: *Pull requests → Read and write* for that repo only.
 - **Protected refs**: space-separated; default `refs/heads/main`. Use `refs/heads/*` to check every branch.
 - **Status checkboxes**: `enabled` (default on) and `observe-only` (default off). These set the *initial* state for the new repo; later changes flow through pushes / policy, not /repos.
 
@@ -34,7 +35,7 @@ Registration writes every file a fully-wired repo needs, so there's no "click Ap
 - `<repos-root>/<repo>.git/`: bare repo with `receive.maxInputSize` cap applied and pre/post-receive hooks installed.
 - Activation symlinks at `<policy-root>/<repo>` and `<repos-root>/<repo>.git` pointing at the `_repos/` lib paths (so archive removes the symlink only, preserving files).
 
-The credential file is NOT auto-generated (we don't have a token to seed). For HTTP upstreams use the "Add or rotate upstream credential" section below; for SSH upstreams no per-repo file is needed.
+The credential file is NOT auto-generated (we don't have a token to seed). For HTTP upstreams use the **Upstream tokens** panel; for SSH upstreams no per-repo file is needed.
 
 ## Issues to address
 
@@ -44,7 +45,7 @@ If any registered repo is missing a file the gateway expected, the page shows an
 - **File**: the missing or malformed file (e.g. `appframes.toml`, `demo.git`, `credential`)
 - **Severity**: `blocking` (the repo can't function, pushes will fail) or `degraded` (works, but a dashboard feature will misbehave)
 - **What / Why**: one sentence each on the symptom and the consequence
-- **Action**: a `Repair` button for issues the dashboard can fix (regenerate `appframes.toml` with a default empty `[frames]` section), or `operator action` text when only the operator can resolve (missing bare repo needs restore from `_repos/`; missing credential for an HTTP upstream needs a PAT pasted via the rotate form).
+- **Action**: a `Repair` button for issues the dashboard can fix (regenerate `appframes.toml` with a default empty `[frames]` section), or `operator action` text when only the operator can resolve (missing bare repo needs restore from `_repos/`; missing credential for an HTTP upstream needs a PAT pasted in the Upstream tokens panel).
 
 The banner stays hidden when every repo is connected, no clutter in the common case. Clicking Repair regenerates the missing file with a safe default and logs a `repo-connection-repair` event to the audit log.
 

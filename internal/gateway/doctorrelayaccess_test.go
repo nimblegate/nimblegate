@@ -298,8 +298,8 @@ func TestDoctorCheckCredentialOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := run()
-	if len(got) != 1 || got[0].Status != DoctorWarn || !strings.Contains(got[0].Fix, "chmod 0600 "+cred) {
-		t.Fatalf("group-readable credential: want WARN with chmod 0600 fix, got %+v", got)
+	if len(got) != 1 || got[0].Status != DoctorInfo || !strings.Contains(got[0].Reason, "standard") || !strings.Contains(got[0].Fix, "--mode hardened demo") {
+		t.Fatalf("group-readable credential: want INFO naming standard mode and how to harden, got %+v", got)
 	}
 	if err := os.Chmod(cred, 0o600); err != nil {
 		t.Fatal(err)

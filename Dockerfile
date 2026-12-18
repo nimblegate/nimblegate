@@ -54,6 +54,7 @@ LABEL org.opencontainers.image.title="nimblegate" \
 RUN apk add --no-cache openssh-server git ca-certificates \
  && addgroup -S -g 1000 git \
  && adduser  -S -u 1000 -G git -h /home/git -s /usr/bin/git-shell git \
+ && adduser  -S -u 1001 -G git -H -h /srv/gateway/ssh/relay -s /sbin/nologin nbg-relay \
  && sed -i -E 's/^(git:)[!*]+/\1*/' /etc/shadow \
  && mkdir -p /srv/gateway/repos /srv/gateway/cfg /srv/gateway/ssh \
  && rm -rf /home/git \
@@ -85,7 +86,7 @@ RUN set -eu \
 COPY deploy/container/scripts /etc/s6-overlay/scripts
 RUN chmod +x /etc/s6-overlay/scripts/*.sh
 
-# Service definitions (sshd, dashboard, init-host-keys) for s6-overlay.
+# Service definitions (sshd, dashboard, relay, init-host-keys) for s6-overlay.
 COPY deploy/container/s6-rc.d /etc/s6-overlay/s6-rc.d
 
 # Operator helper scripts (nbg-status, nbg-restart, nbg-logs, nbg-reset,

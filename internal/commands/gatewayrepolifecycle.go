@@ -4,6 +4,7 @@ package commands
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -219,13 +220,14 @@ func (h repoLifecycleHandlers) credential(w http.ResponseWriter, r *http.Request
 		http.Error(w, "unknown repo", http.StatusBadRequest)
 		return
 	}
-	cred := r.FormValue("upstream_credential")
-	if cred == "" {
-		http.Error(w, "credential required (clear-credential is not yet supported via the dashboard; remove the credential file manually if needed)", http.StatusBadRequest)
-		return
-	}
-	if err := (gateway.FileCredentialStore{Root: h.policyRoot}).Save(name, cred); err != nil {
-		http.Error(w, "credential save failed: "+err.Error(), http.StatusInternalServerError)
+	res, status, err := updateUpstreamTokens(h.policyRoot, name, tokenUpdate{
+		Push:          strings.TrimSpace(r.FormValue("upstream_credential")),
+		Mode:          r.FormValue("mode"),
+		Comment:       strings.TrimSpace(r.FormValue("comment_credential")),
+		RemoveComment: r.FormValue("remove_comment") == "1",
+	})
+	if err != nil {
+		http.Error(w, err.Error(), status)
 		return
 	}
 	_ = gateway.AppendEvent(h.policyRoot, gateway.Event{
@@ -233,10 +235,94 @@ func (h repoLifecycleHandlers) credential(w http.ResponseWriter, r *http.Request
 		Repo:  name,
 		OK:    true,
 		Payload: map[string]any{
-			"credential_set": true,
+			"credential_set": res.PushSet,
+			"mode":           res.Mode,
+			"comment_set":    res.CommentChanged,
 		},
 	})
-	redirectAfterAction(w, r, "/policy?repo="+name)
+	redirectAfterAction(w, r, "/repos")
+}
+
+// tokenUpdate is one submit of the Upstream tokens form. Mode is "" (keep),
+// "standard" or "hardened".
+type tokenUpdate struct {
+	Push, Mode, Comment string
+	RemoveComment       bool
+}
+
+type tokenUpdateResult struct {
+	PushSet        bool
+	Mode           string
+	CommentChanged bool
+}
+
+// updateUpstreamTokens applies a token form submit. Hardened: the push token
+// goes to the relay service, which stores it for the relay user alone; the
+// dashboard hands over the token it holds when switching, and needs it pasted
+// again to switch back, since it cannot read a hardened one. Errors carry the
+// HTTP status and never the token.
+func updateUpstreamTokens(policyRoot, repo string, u tokenUpdate) (tokenUpdateResult, int, error) {
+	sock := gateway.RelaySocketPath()
+	hardened := gateway.CredentialHeldByRelay(policyRoot, repo, sock)
+	res := tokenUpdateResult{Mode: "standard"}
+	want := hardened
+	switch u.Mode {
+	case "":
+	case "standard":
+		want = false
+	case "hardened":
+		want = true
+	default:
+		return res, http.StatusBadRequest, fmt.Errorf("unknown mode %q", u.Mode)
+	}
+	if strings.ContainsAny(u.Push, "\r\n") || strings.ContainsAny(u.Comment, "\r\n") {
+		return res, http.StatusBadRequest, errors.New("a token must be a single line")
+	}
+	if want {
+		res.Mode = "hardened"
+		push := u.Push
+		if push == "" && !hardened {
+			push, _ = (gateway.FileCredentialStore{Root: policyRoot}).Load(repo)
+			if push == "" {
+				return res, http.StatusBadRequest, errors.New("paste the push token: hardened mode hands it to the relay service, and this repo has none stored yet")
+			}
+		}
+		if push != "" {
+			if err := gateway.RelayPing(sock); err != nil {
+				return res, http.StatusServiceUnavailable, fmt.Errorf("hardened mode needs the relay service at %s (%v); if it is running, restart it so it runs this version", sock, err)
+			}
+			if err := gateway.RelaySetCredential(sock, repo, push); err != nil {
+				return res, http.StatusInternalServerError, fmt.Errorf("the relay service could not store the token: %v", err)
+			}
+			res.PushSet = true
+		}
+	} else {
+		if hardened && u.Push == "" {
+			return res, http.StatusBadRequest, errors.New("paste the push token to switch to standard: the dashboard cannot read the hardened one")
+		}
+		if u.Push != "" {
+			if err := (gateway.FileCredentialStore{Root: policyRoot}).Save(repo, u.Push); err != nil {
+				return res, http.StatusInternalServerError, fmt.Errorf("credential save failed: %v", err)
+			}
+			res.PushSet = true
+		}
+	}
+	switch {
+	case u.RemoveComment:
+		if err := (gateway.CommentCredentialStore{Root: policyRoot}).Save(repo, ""); err != nil {
+			return res, http.StatusInternalServerError, err
+		}
+		res.CommentChanged = true
+	case u.Comment != "":
+		if err := (gateway.CommentCredentialStore{Root: policyRoot}).Save(repo, u.Comment); err != nil {
+			return res, http.StatusInternalServerError, err
+		}
+		res.CommentChanged = true
+	}
+	if !res.PushSet && !res.CommentChanged && want == hardened {
+		return res, http.StatusBadRequest, errors.New("nothing to update: paste a token or change the mode")
+	}
+	return res, 0, nil
 }
 
 // settings updates a registered repo's upstream URL + protected refs in place -

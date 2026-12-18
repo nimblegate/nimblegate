@@ -758,8 +758,8 @@ func TestRepoLifecycle_credentialHandler_emptyRejected(t *testing.T) {
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("status: want 400, got %d", w.Code)
 	}
-	if !strings.Contains(w.Body.String(), "credential required") {
-		t.Errorf("error message should mention credential is required; got %q", w.Body.String())
+	if !strings.Contains(w.Body.String(), "nothing to update") {
+		t.Errorf("error message should say there is nothing to update; got %q", w.Body.String())
 	}
 }
 

@@ -1,0 +1,13 @@
+#!/bin/sh
+# Relay service: the only process that reads a hardened upstream token. It
+# relays accepted pushes upstream (the post-receive hook hands it each job over
+# the socket), re-sends anything the upstream missed, stores tokens pasted in
+# hardened mode, and fetches for Sync. Runs as nbg-relay, never as git, so the
+# account pushes land as cannot read a hardened token. The socket is group git
+# so the hooks and the dashboard can reach it.
+exec s6-setuidgid nbg-relay env HOME=/srv/gateway/ssh/relay \
+  /usr/local/bin/nimblegate gateway relay-service \
+    --policy-root /srv/gateway/cfg \
+    --repos-root /srv/gateway/repos \
+    --socket /run/nimblegate/relay.sock \
+    --socket-group git

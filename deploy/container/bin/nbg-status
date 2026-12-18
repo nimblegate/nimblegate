@@ -31,6 +31,8 @@ printf '  sshd:       '
 "$S6/s6-svstat" "$SVC/sshd" 2>/dev/null || echo "(s6 not reachable)"
 printf '  dashboard:  '
 "$S6/s6-svstat" "$SVC/dashboard" 2>/dev/null || echo "(s6 not reachable)"
+printf '  relay:      '
+"$S6/s6-svstat" "$SVC/relay" 2>/dev/null || echo "(s6 not reachable)"
 
 # Registered repos = subdirs of /srv/gateway/cfg containing gateway.toml.
 repos=$(ls /srv/gateway/cfg/*/gateway.toml 2>/dev/null | wc -l | tr -d ' ')

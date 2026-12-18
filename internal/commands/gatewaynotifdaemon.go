@@ -81,8 +81,11 @@ func buildNotifConfig(policyRoot string) (*upstream.Registry, map[string]notific
 		if pol.UpstreamURL == "" {
 			continue
 		}
-		cred, _ := (gateway.FileCredentialStore{Root: policyRoot}).Load(repo)
-		registerNotifAdapter(reg, repo, pol.UpstreamURL, cred)
+		// A hardened repo without a comment token posts no PR comments:
+		// the dashboard cannot read its push token.
+		if cred, ok := gateway.NotificationCredential(policyRoot, repo); ok {
+			registerNotifAdapter(reg, repo, pol.UpstreamURL, cred)
+		}
 	}
 	return reg, hooks
 }
@@ -97,8 +100,8 @@ func inlineNotifOrchestrator(policyRoot, repo string, pol gateway.Policy) *notif
 	}
 	reg := upstream.NewRegistry()
 	if pol.UpstreamURL != "" {
-		cred, err := (gateway.FileCredentialStore{Root: policyRoot}).Load(repo)
-		if err != nil {
+		cred, ok := gateway.NotificationCredential(policyRoot, repo)
+		if !ok {
 			return nil
 		}
 		registerNotifAdapter(reg, repo, pol.UpstreamURL, cred)

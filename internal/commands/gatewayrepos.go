@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"nimblegate/internal/gateway"
 )
@@ -37,11 +38,15 @@ type repoRow struct {
 	Enabled       bool
 	Observe       bool
 	CredentialSet bool
-	ProtectedRefs []string
-	FrameCount    int
-	Issues        []gateway.SkeletonIssue // skeleton verify findings; empty = fully wired
-	RelayFailing  bool                    // latest relay outcome for this repo was a failure
-	NewKitFrames  int                     // frames added to its applied kits since it applied them
+	// CredentialHardened: the push token is the relay user's alone.
+	CredentialHardened bool
+	CredentialUpdated  time.Time
+	CommentTokenSet    bool
+	ProtectedRefs      []string
+	FrameCount         int
+	Issues             []gateway.SkeletonIssue // skeleton verify findings; empty = fully wired
+	RelayFailing       bool                    // latest relay outcome for this repo was a failure
+	NewKitFrames       int                     // frames added to its applied kits since it applied them
 }
 
 // renderReposHTTP is the HTTP entry point for GET /repos.
@@ -87,6 +92,11 @@ func renderReposPage(w io.Writer, opts reposPageOpts) error {
 			row.ProtectedRefs = p.ProtectedRefs
 		}
 		row.CredentialSet = fileExists(filepath.Join(opts.PolicyRoot, name, "credential"))
+		row.CredentialHardened = row.CredentialSet && gateway.CredentialHeldByRelay(opts.PolicyRoot, name, gateway.RelaySocketPath())
+		if fi, ok := gateway.CredentialUpdatedAt(opts.PolicyRoot, name); ok {
+			row.CredentialUpdated = fi.ModTime()
+		}
+		row.CommentTokenSet = fileExists(filepath.Join(opts.PolicyRoot, name, "comment-credential"))
 		cfg, err := readFullConfig(filepath.Join(opts.PolicyRoot, name, "appframes.toml"))
 		if err == nil {
 			row.FrameCount = len(cfg.Frames.Enabled)
@@ -122,6 +132,12 @@ func renderReposPage(w io.Writer, opts reposPageOpts) error {
 		fmt.Fprint(w, `</details>`)
 	}
 
+	// Upstream tokens - collapsed next to Add repo, above the table, so it
+	// is reachable without scrolling past every repo.
+	if opts.AllowEdits && len(rows) > 0 {
+		renderTokenSection(w, rows, opts)
+	}
+
 	// Active repos table.
 	if len(rows) > 0 {
 		fmt.Fprint(w, `<h2 class="gw-section-head">Active repos</h2>`)
@@ -134,18 +150,6 @@ func renderReposPage(w io.Writer, opts reposPageOpts) error {
 	// nothing (no banner clutter when everything's wired correctly).
 	renderRepoIssuesBanner(w, rows, opts)
 
-	// Add or rotate upstream credential - own section so it isn't on every row.
-	// Repo dropdown picks the target; same form handles both first-install and
-	// later rotation since the underlying handler is overwrite-or-create.
-	if opts.AllowEdits && len(rows) > 0 {
-		fmt.Fprint(w, `<details class="frame gw-rotate-credential"><summary class="gw-section-head">Add or rotate upstream credential</summary><p class="sub">Install a PAT / deploy token for a repo that doesn&#39;t have one yet, or replace the stored token. The previous value is gone after submit: no audit-log trail beyond a "credential-update" event.</p>`)
-		fmt.Fprintf(w, `<form class="gw-credform" hx-post="/policy/repo/credential" hx-headers='{"X-CSRF-Token":"%s"}' hx-encoding="application/x-www-form-urlencoded"><label>Repo <select name="repo" required>`,
-			htmlEsc(opts.CSRFToken))
-		for _, r := range rows {
-			fmt.Fprintf(w, `<option value="%s">%s</option>`, htmlEsc(r.Name), htmlEsc(r.Name))
-		}
-		fmt.Fprint(w, `</select></label><label>New credential <input type="password" name="upstream_credential" autocomplete="new-password" required placeholder="PAT / deploy token: overwrites the current credential"></label><button type="submit">Update credential</button><p class="gw-credform-note">Stored mode 0640; previous value gone after submit.</p></form></details>`)
-	}
 
 	// Archived repos.
 	if len(archivedRepos) > 0 {
@@ -182,9 +186,11 @@ func reposAddFormInner(opts reposPageOpts) string {
 
 // renderRepoTable writes the active-repos table rows to w.
 func renderRepoTable(w io.Writer, rows []repoRow, opts reposPageOpts) {
-	fmt.Fprint(w, `<table class="gw-repos-table"><thead><tr><th>Name</th><th>Upstream</th><th>Status</th><th>Protected refs</th><th>Frames</th><th>Actions</th></tr></thead><tbody>`)
+	fmt.Fprint(w, `<table class="gw-repos-table"><thead><tr><th>Name</th><th>Upstream</th><th>Status</th><th>Protected refs</th><th>Frames</th><th>Actions</th></tr></thead>`)
 	for _, row := range rows {
-		fmt.Fprint(w, `<tr>`)
+		// One tbody per repo groups its row with its Edit settings row, so the
+		// styling can mark where one repo ends and the next begins.
+		fmt.Fprint(w, `<tbody class="gw-repo-group"><tr>`)
 
 		// Name - linked to /policy?repo=<name>
 		fmt.Fprintf(w, `<td><a href="/policy?repo=%s" style="color:var(--gw-accent)">%s</a></td>`,
@@ -211,6 +217,8 @@ func renderRepoTable(w io.Writer, rows []repoRow, opts reposPageOpts) {
 			fmt.Fprint(w, `<span class="gw-repo-badge" style="background:var(--gw-block-bg,#3a1414);color:var(--gw-block-text,#ff9b9b);border:1px solid var(--gw-block-border,#7a3030)" title="The gateway accepted pushes but the most recent relay to the upstream FAILED - pushes are not reaching your real host. Run nimblegate gateway doctor for the cause.">relay failing</span>`)
 		}
 		switch {
+		case row.CredentialHardened:
+			fmt.Fprint(w, `<span class="gw-repo-badge cred" title="Hardened: only the relay user can read the push token">credential set (hardened)</span>`)
 		case row.CredentialSet:
 			fmt.Fprint(w, `<span class="gw-repo-badge cred">credential set</span>`)
 		case isSSHUpstream(row.UpstreamURL):
@@ -277,10 +285,11 @@ func renderRepoTable(w io.Writer, rows []repoRow, opts reposPageOpts) {
 		// under the repo. Belongs here on /repos with the rest of registration, not
 		// buried on the /policy page.
 		if opts.AllowEdits {
-			fmt.Fprintf(w, `<tr class="gw-repos-settings-row"><td colspan="6" style="padding:0 16px 12px;border-left:3px solid var(--gw-accent);background:var(--gw-bg-control)">%s</td></tr>`, repoSettingsForm(row, opts.CSRFToken))
+			fmt.Fprintf(w, `<tr class="gw-repos-settings-row"><td colspan="6">%s</td></tr>`, repoSettingsForm(row, opts.CSRFToken))
 		}
+		fmt.Fprint(w, `</tbody>`)
 	}
-	fmt.Fprint(w, `</tbody></table>`)
+	fmt.Fprint(w, `</table>`)
 }
 
 // repoSettingsForm renders the collapsible Edit-repo-settings form for one repo.
@@ -346,3 +355,44 @@ func fileExists(path string) bool {
 // dashboard code reads the same way as before the helper was promoted up
 // into the gateway package (where the skeleton verifier also needs it).
 func isSSHUpstream(url string) bool { return gateway.IsSSHUpstream(url) }
+
+// renderTokenSection writes the Upstream tokens panel: per-repo token state
+// (never a token value) and the form to set, rotate, harden or un-harden.
+func renderTokenSection(w io.Writer, rows []repoRow, opts reposPageOpts) {
+	relayUp := gateway.RelayPing(gateway.RelaySocketPath()) == nil
+	fmt.Fprint(w, `<details class="frame gw-rotate-credential"><summary class="gw-section-head">Upstream tokens</summary><p class="sub">Set or replace a repo&#39;s push token. <b>Standard</b>: the dashboard and relay read the token from a file. <b>Hardened</b>: the token goes to the relay service, and only the relay user can read it; the dashboard shows only when it was set. A hardened repo posts PR comments only with its own <b>comment token</b>, one that can comment but not push (on GitHub: a fine-grained token with only Pull requests: write).</p>`)
+	fmt.Fprint(w, `<table class="gw-repos-table"><thead><tr><th>Repo</th><th>Push token</th><th>Mode</th><th>Comment token</th></tr></thead><tbody>`)
+	for _, r := range rows {
+		push, mode := "not set", "-"
+		switch {
+		case isSSHUpstream(r.UpstreamURL):
+			push = "n/a (SSH)"
+		case gateway.IsLocalUpstream(r.UpstreamURL):
+			push = "n/a (local)"
+		case r.CredentialSet:
+			push = "set, updated " + r.CredentialUpdated.UTC().Format("2006-01-02 15:04") + "Z"
+			mode = "standard"
+			if r.CredentialHardened {
+				mode = "hardened"
+			}
+		}
+		comment := "-"
+		switch {
+		case r.CommentTokenSet:
+			comment = "set"
+		case r.CredentialHardened:
+			comment = "none: PR comments off"
+		}
+		fmt.Fprintf(w, `<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>`, htmlEsc(r.Name), htmlEsc(push), mode, htmlEsc(comment))
+	}
+	fmt.Fprint(w, `</tbody></table>`)
+	fmt.Fprintf(w, `<form class="gw-credform" hx-post="/policy/repo/credential" hx-headers='{"X-CSRF-Token":"%s"}' hx-encoding="application/x-www-form-urlencoded"><label>Repo <select name="repo" required>`, htmlEsc(opts.CSRFToken))
+	for _, r := range rows {
+		fmt.Fprintf(w, `<option value="%s">%s</option>`, htmlEsc(r.Name), htmlEsc(r.Name))
+	}
+	hardenedOpt := `<option value="hardened">hardened</option>`
+	if !relayUp {
+		hardenedOpt = `<option value="hardened" disabled>hardened (relay service not running)</option>`
+	}
+	fmt.Fprintf(w, `</select></label><label>Push token <input type="password" name="upstream_credential" autocomplete="new-password" placeholder="PAT / deploy token: replaces the current one"></label><label>Mode <select name="mode"><option value="">keep current</option><option value="standard">standard</option>%s</select></label><label>Comment token <input type="password" name="comment_credential" autocomplete="new-password" placeholder="optional: can comment on PRs, cannot push"></label><label><input type="checkbox" name="remove_comment" value="1"> remove comment token</label><button type="submit">Save tokens</button><p class="gw-credform-note">Switching to hardened hands the stored token to the relay service; switching back needs the token pasted again. Tokens are never shown, logged or put in events.</p></form></details>`, hardenedOpt)
+}

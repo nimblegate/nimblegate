@@ -1,5 +1,5 @@
 #!/bin/sh
-# nbg-logs [sshd|dashboard|restarts|setup|help] [N]
+# nbg-logs [sshd|dashboard|relay|restarts|setup|help] [N]
 #
 # v0.1.0 doesn't write per-service log files inside the container - all
 # service output goes to s6's stdout which becomes the container's docker
@@ -29,6 +29,10 @@ case "$target" in
     print_intro
     printf '  docker logs --tail %s <container> 2>&1 | grep -E "nimblegate gateway"\n' "$n"
     ;;
+  relay)
+    print_intro
+    printf '  docker logs --tail %s <container> 2>&1 | grep -E "relay-service|relay FAILED"\n' "$n"
+    ;;
   restarts)
     print_intro
     echo '  docker logs <container> 2>&1 | grep nbg-supervise'
@@ -46,12 +50,13 @@ case "$target" in
     cat <<EOF
 usage: nbg-logs [target] [N]
 
-  target:  sshd | dashboard | restarts | setup | help (default)
+  target:  sshd | dashboard | relay | restarts | setup | help (default)
   N:       lines to tail when relevant (default 30)
 
 Recipes by target:
   sshd          - filter for sshd auth + connection events
   dashboard     - filter for the dashboard process's own output
+  relay         - filter for the relay service (upstream delivery, retries)
   restarts      - service exit/restart events (s6-overlay supervision)
   setup         - first-run setup token (only when no admin exists)
   help          - this message + a full cheatsheet:
@@ -66,7 +71,7 @@ Cheatsheet:
 EOF
     ;;
   *)
-    echo "usage: nbg-logs [sshd|dashboard|restarts|setup|help] [N]" >&2
+    echo "usage: nbg-logs [sshd|dashboard|relay|restarts|setup|help] [N]" >&2
     exit 2
     ;;
 esac

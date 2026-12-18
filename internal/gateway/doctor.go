@@ -436,6 +436,15 @@ func doctorCheckRepo(rep *DoctorReport, add func(DoctorCheck), cfg DoctorConfig,
 		add(DoctorCheck{Repo: name, Name: "Upstream credential", Status: DoctorInfo, Reason: "not applicable: SSH upstream authenticates with the gateway's key"})
 	case IsLocalUpstream(pol.UpstreamURL):
 		add(DoctorCheck{Repo: name, Name: "Upstream credential", Status: DoctorInfo, Reason: "not applicable: a local path upstream needs no credential"})
+	case CredentialHeldByRelay(cfg.PolicyRoot, name, RelaySocketPath()):
+		add(DoctorCheck{Repo: name, Name: "Upstream credential", Status: DoctorOK, Reason: "hardened: only the relay user can read the push token"})
+		if pol.Notification != nil && pol.Notification.Enabled {
+			if c, _ := (CommentCredentialStore{Root: cfg.PolicyRoot}).Load(name); c == "" {
+				add(DoctorCheck{Repo: name, Name: "PR comments", Status: DoctorWarn,
+					Reason: "notifications are on, but this hardened repo has no comment token, so no PR comments are posted (webhooks still fire)",
+					Fix:    "add a comment-only token on the Repos page (Upstream tokens), e.g. a GitHub fine-grained token with only Pull requests: write"})
+			}
+		}
 	case strings.TrimSpace(cred) == "":
 		add(DoctorCheck{Repo: name, Name: "Upstream credential", Status: DoctorWarn, Reason: "no upstream credential stored; relay to upstream will fail"})
 	default:
