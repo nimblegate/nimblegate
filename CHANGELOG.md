@@ -5,6 +5,19 @@ All notable changes to nimblegate will be documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- A whitelist entry naming a frame or linter the policy does not define (a
+  typo, a removed linter, or a local-only linter copied to the gateway) no
+  longer fails the whole whitelist. Before, the gateway rejected every push
+  to the repo and no exemption applied. The entry is now skipped and reported
+  as a WARN, `policy/unknown-whitelist-entries`, on every push and in
+  `nimblegate check`; `lint`, `whitelist list`, `gateway doctor`, the Policy
+  page's Whitelist panel and the Health page list it as inactive. Malformed
+  entries still fail loudly.
+
 ## [0.8.1] - 2026-12-17
 
 ### Added

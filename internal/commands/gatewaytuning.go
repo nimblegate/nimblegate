@@ -741,6 +741,11 @@ func renderPolicyPage(w io.Writer, vm policyVM, opts policyPageOpts) error {
 			for _, ev := range wl.Entries() {
 				data.Whitelisted = append(data.Whitelisted, whitelistRow{Frame: ev.Frame, Path: ev.Path, Reason: ev.Reason})
 			}
+			for _, sk := range wl.Skipped() {
+				data.Whitelisted = append(data.Whitelisted, whitelistRow{
+					Frame: sk.Frame + " (inactive: names no frame or linter)", Path: sk.Path, Reason: sk.Reason + " - " + sk.Why,
+				})
+			}
 		}
 		// Pre-fill the Edit-repo-settings form from the current policy.
 		if p, err := (gateway.FilePolicyStore{Root: opts.PolicyRoot}).Load(vm.Repo); err == nil {

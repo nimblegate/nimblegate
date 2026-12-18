@@ -133,6 +133,7 @@ func runGateCheck(root string, history bool) ([]engine.CheckResult, []engine.Sup
 	// Added after the whitelist pass: a policy that names no frame is a
 	// gateway-config problem, not a finding in the pushed code to exempt.
 	filtered = append(filtered, engine.PolicyEntriesResults(e.EnabledExpanded, known)...)
+	filtered = append(filtered, engine.WhitelistSkippedResults(wl)...)
 	filtered = append(filtered, unboundProjectResults(unboundProject, e.EnabledExpanded)...)
 	return filtered, suppressed, nil
 }

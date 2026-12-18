@@ -489,13 +489,14 @@ func doctorCheckRepo(rep *DoctorReport, add func(DoctorCheck), cfg DoctorConfig,
 	}
 
 	// The gate loads this whitelist from the policy dir, overlaid into the scan
-	// worktree, and refuses the push when it cannot parse or validate it. An
-	// entry naming a frame or linter that has since been removed fails EVERY
-	// push with a bare "rejected" - the cause is withheld from the pusher by
-	// design, so without this line an operator has to find the events file.
+	// worktree, and refuses every push when it cannot parse it, with a bare
+	// "rejected" - the cause is withheld from the pusher by design, so without
+	// this line an operator has to find the events file. An entry naming a
+	// frame or linter that has since been removed is skipped instead and only
+	// warns, so it is listed here too.
 	{
 		wlPath := WhitelistPath(cfg.PolicyRoot, name)
-		present, entries, err := CheckWhitelist(cfg.PolicyRoot, name)
+		present, entries, skipped, err := CheckWhitelist(cfg.PolicyRoot, name)
 		switch {
 		case err != nil:
 			add(DoctorCheck{
@@ -503,7 +504,19 @@ func doctorCheckRepo(rep *DoctorReport, add func(DoctorCheck), cfg DoctorConfig,
 				Name:   "Whitelist",
 				Status: DoctorFail,
 				Reason: "will not load, so every push to this repo is rejected before any frame runs: " + err.Error(),
-				Fix:    "remove or correct the entry in " + wlPath + "; an id that names no frame usually means the frame or linter it suppressed was removed",
+				Fix:    "correct the entry in " + wlPath,
+			})
+		case len(skipped) > 0:
+			ids := make([]string, 0, len(skipped))
+			for _, sk := range skipped {
+				ids = append(ids, fmt.Sprintf("#%d %s", sk.Index, sk.Frame))
+			}
+			add(DoctorCheck{
+				Repo:   name,
+				Name:   "Whitelist",
+				Status: DoctorWarn,
+				Reason: fmt.Sprintf("loads, %d active; %d %s no frame or linter and %s inactive: %s", entries, len(skipped), plural(len(skipped), "entry names", "entries name"), plural(len(skipped), "is", "are"), strings.Join(ids, ", ")),
+				Fix:    "remove those entries from " + wlPath + "; usually the frame or linter they suppressed was removed, or the entry is for a local-only linter",
 			})
 		case !present:
 			add(DoctorCheck{Repo: name, Name: "Whitelist", Status: DoctorInfo, Reason: "no whitelist; nothing is suppressed"})

@@ -75,7 +75,7 @@ func TestPolicyPreview_engineBlockWhitelistAndFrameOff(t *testing.T) {
 	if loc := w.Header().Get("Location"); loc != "/policy?repo=demo" {
 		t.Errorf("redirect = %q", loc)
 	}
-	if present, n, err := gateway.CheckWhitelist(policyRoot, "demo"); err != nil || !present || n != 1 {
+	if present, n, _, err := gateway.CheckWhitelist(policyRoot, "demo"); err != nil || !present || n != 1 {
 		t.Fatalf("the gate's whitelist loader must accept the entry: present=%v n=%d err=%v", present, n, err)
 	}
 	evs, _ := gateway.ReadEvents(policyRoot, func(e gateway.Event) bool { return e.Event == "whitelist-add" })
