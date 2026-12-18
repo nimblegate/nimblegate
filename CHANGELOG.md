@@ -18,6 +18,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- The feed's Export JSONL / Export CSV links now export what the repo and
+  only-rejects filters select, instead of the whole log.
 - A whitelist entry naming a frame or linter the policy does not define (a
   typo, a removed linter, or a local-only linter copied to the gateway) no
   longer fails the whole whitelist. Before, the gateway rejected every push

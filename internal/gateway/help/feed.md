@@ -53,3 +53,6 @@ Unreadable log lines are never dropped by trimming.
 To keep a permanent copy, use **Export JSONL** (faithful to the on-disk format)
 or **Export CSV** (spreadsheet-friendly) in the filter bar. Export before lowering
 `reject_retention` if you want an archive of older rejects.
+The export follows the repo and **only rejects** filters and covers all time;
+the search box, status chips and **last 100** are not applied, so clear the
+filters for a full archive.

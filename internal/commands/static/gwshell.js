@@ -307,6 +307,19 @@
     fbox.addEventListener('input', function () { gwFeedFilter(); gwDaySeparators(); });
   }
 
+  // Feed export: the repo and only-rejects filters change the feed in place,
+  // so the export links are rebuilt from the controls when clicked.
+  document.querySelectorAll('[data-export-format]').forEach(function (a) {
+    a.addEventListener('click', function () {
+      var q = new URLSearchParams({ format: a.getAttribute('data-export-format') });
+      var repo = document.querySelector('.gw-filters select[name="repo"]');
+      if (repo && repo.value) q.set('repo', repo.value);
+      var rej = document.querySelector('.gw-filters input[name="rejects"]');
+      if (rej && rej.checked) q.set('rejects', '1');
+      a.setAttribute('href', '/feed/export?' + q.toString());
+    });
+  });
+
   // /events page: text search + repo dropdown + group chips. Same shape as
   // /feed's filter pass - client-only, scoped to #events-list.
   function gwEventsFilter() {
