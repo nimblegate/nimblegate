@@ -414,3 +414,22 @@ func TestRenderFeed_tagsSuppressedLinterHits(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderFeed_marksAddedDisableMarkers(t *testing.T) {
+	vm := gateway.BuildView([]gateway.AuditRecord{
+		{Time: time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC), Repo: "api", Refs: []string{"refs/heads/agent/x"}, Accept: true,
+			Suppressed: []gateway.Suppression{
+				{Frame: "security/no-hardcoded-credentials", File: "cfg.js", Label: "marker added at line 1 (whole file)", Kind: gateway.MarkerKind},
+				{Frame: "commands/curl-pipe-shell", File: "deploy.sh", Label: "installer", Severity: "BLOCK"},
+			}},
+	}, gateway.Filter{})
+	rec := httptest.NewRecorder()
+	renderGwFeed(rec, vm)
+	b := rec.Body.String()
+	if !strings.Contains(b, "2 suppressed") || !strings.Contains(b, "marker added at line 1 (whole file)") {
+		t.Errorf("feed must list the added marker with the whitelist hit:\n%s", b)
+	}
+	if strings.Count(b, `class="gw-orig" title="an appframes:disable marker`) != 1 {
+		t.Errorf("exactly the marker entry carries the marker tag:\n%s", b)
+	}
+}

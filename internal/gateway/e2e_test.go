@@ -208,6 +208,30 @@ func TestEndToEnd_gateThenRelay(t *testing.T) {
 			t.Fatalf("%s main = %q after rejected rewrite, want unchanged %q", dir, got, cleanSHA)
 		}
 	}
+
+	// 9. A push that adds a disable marker (through the real hook) is accepted
+	// and the marker is recorded on the audit line like a whitelist exemption.
+	mustGit(t, work, "checkout", "-q", "-f", "-B", "marker", cleanSHA)
+	if err := os.WriteFile(filepath.Join(work, "cfg.sh"), []byte("#!/bin/sh\n# appframes:disable-next-line commands/curl-pipe-shell\necho ok\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mustGit(t, work, "add", "cfg.sh")
+	mustGit(t, work, "commit", "-qm", "add a marker")
+	if out, err := tryGit(work, "push", "origin", "HEAD:refs/heads/main"); err != nil {
+		t.Fatalf("a push adding a marker must be accepted: %v\n%s", err, out)
+	}
+	recs := ReadDecisions(gwRoot, 50)
+	var found bool
+	for _, r := range recs {
+		for _, s := range r.Suppressed {
+			if s.Kind == MarkerKind && s.File == "cfg.sh" && s.Frame == "commands/curl-pipe-shell" {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("the added marker must be on an audit record, got %+v", recs)
+	}
 }
 
 // TestEndToEnd_tuningDemotesGate proves the policy-tuning linchpin: a severity

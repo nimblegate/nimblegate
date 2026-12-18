@@ -86,15 +86,8 @@ func UnknownDisableMarkers(ctx engine.CheckContext, known map[string]bool) []str
 // Running the marker regex over those produces an ID mangled by whatever text
 // abuts it - 1249 of them on this repo before this filter existed.
 func isGeneratedForMarkers(path string) bool {
-	switch strings.ToLower(filepath.Ext(path)) {
-	case ".log", ".jsonl", ".html", ".htm", ".map", ".svg", ".lock", ".sum":
-		return true
-	}
-	return false
+	return engine.MarkerDataFile(path)
 }
-
-// commentOpeners are the comment starts a disable marker may sit behind.
-var commentOpeners = []string{"//", "#", "--", "/*", "<!--"}
 
 // markerOwnsLine reports whether line invokes a disable marker rather than
 // merely mentioning one. The marker must hold the line behind nothing but
@@ -103,16 +96,7 @@ var commentOpeners = []string{"//", "#", "--", "/*", "<!--"}
 // test file switched the frame off for itself that way, hiding eight
 // fixtures from the gate for a full release cycle.
 func markerOwnsLine(line, marker string) bool {
-	// A leading BOM is not whitespace to TrimSpace, and the no-bom frame's
-	// own opt-out necessarily sits on a line that starts with one.
-	trimmed := strings.TrimSpace(strings.TrimPrefix(line, "\ufeff"))
-	for _, opener := range commentOpeners {
-		if strings.HasPrefix(trimmed, opener) {
-			trimmed = strings.TrimSpace(strings.TrimPrefix(trimmed, opener))
-			break
-		}
-	}
-	return strings.HasPrefix(trimmed, marker)
+	return strings.HasPrefix(engine.MarkerText(line), marker)
 }
 
 // fileDisabledByMarker reports whether content carries a file-level disable

@@ -122,4 +122,7 @@ type Suppression struct {
 	Label    string `json:"label,omitempty"`
 	Severity string `json:"severity,omitempty"`
 	Origin   string `json:"origin,omitempty"`
+	// Kind is "marker" for an appframes:disable marker the push added; empty
+	// for a whitelist exemption.
+	Kind string `json:"kind,omitempty"`
 }
