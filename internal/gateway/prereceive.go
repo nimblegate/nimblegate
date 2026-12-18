@@ -107,6 +107,7 @@ func RunPreReceive(d PreReceiveDeps, stdin io.Reader, stdout io.Writer) int {
 	resultsByRef := map[string][]engine.CheckResult{}
 	suppByRef := map[string][]Suppression{}
 	if d.Policy.Enabled {
+		markerRuns := markerRunsFunc(d.PolicyRoot, d.Policy.Repo)
 		for _, r := range refs {
 			if !isGatedRef(d.Policy, r.Name) || r.IsDelete() {
 				continue // non-gated: no check; delete handled by Decide
@@ -133,6 +134,16 @@ func RunPreReceive(d PreReceiveDeps, stdin io.Reader, stdout io.Writer) int {
 			}
 			resultsByRef[r.Name] = relativizeResults(res, tmp)
 			suppByRef[r.Name] = relativizeSuppressions(supp, tmp)
+			// A marker arrives inside the push, written by the pusher, so the
+			// ones this push adds are recorded like whitelist exemptions. Best
+			// effort: visibility, never a reason to reject.
+			if added, err := addedMarkers(context.Background(), d.GitDir, r, markerRuns); err != nil {
+				if d.PolicyRoot != "" {
+					_ = AppendEvent(d.PolicyRoot, Event{Event: "marker-scan-failed", Repo: d.Policy.Repo, OK: false, Payload: map[string]any{"ref": r.Name, "error": err.Error()}})
+				}
+			} else {
+				suppByRef[r.Name] = append(suppByRef[r.Name], added...)
+			}
 			// The tip scan sees only the final tree; earlier commits of the push
 			// are relayed too, so their file versions get the secret frames.
 			if hc, ok := d.Checker.(HistoryChecker); ok {

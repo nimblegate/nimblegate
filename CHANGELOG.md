@@ -7,6 +7,15 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+
+- Gateway: every `appframes:disable` marker a push adds is recorded like a
+  whitelist exemption - rule, file, line, and whole-file or next-line form -
+  in the feed's "suppressed" list (tagged `marker`), the audit record and the
+  push notification. A marker arrives inside the push, written by whoever
+  pushes, so it should not be the invisible way to switch a rule off. Markers
+  already in the repo are not reported again.
+
 ### Fixed
 
 - A whitelist entry naming a frame or linter the policy does not define (a
