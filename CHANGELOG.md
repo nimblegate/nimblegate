@@ -9,6 +9,21 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- Hardened token mode, per repo: the upstream push token is handed to the
+  relay service and stored readable by `nbg-relay` alone, so the `git` user
+  that pushes land as, and the dashboard running as `git`, cannot read it.
+  Switch on the Repos page's new Upstream tokens panel or with the new
+  `nimblegate gateway tokens` command (tokens read from stdin). An optional
+  comment-only token keeps PR comments working; without one they are off for
+  that repo and `gateway doctor` says so. Sync from upstream goes through the
+  relay service. Standard mode is unchanged and stays the default.
+- Docker image: the relay service now runs as `nbg-relay` under s6, so pushes
+  are relayed by that user instead of `git`, and failed relays are retried.
+  Container startup keeps a hardened token with `nbg-relay` and makes repo
+  config group-readable for it. Local-path upstreams keep relaying as `git`.
+- A post-receive hook written without a relay socket now uses a running relay
+  service at `/run/nimblegate/relay.sock`.
+
 - Gateway: every `appframes:disable` marker a push adds is recorded like a
   whitelist exemption - rule, file, line, and whole-file or next-line form -
   in the feed's "suppressed" list (tagged `marker`), the audit record and the

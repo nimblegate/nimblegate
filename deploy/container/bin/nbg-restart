@@ -1,5 +1,5 @@
 #!/bin/sh
-# nbg-restart [sshd|dashboard|all] - restart one or both supervised services.
+# nbg-restart [sshd|dashboard|relay|all] - restart one or all supervised services.
 #
 # Wraps `s6-svc -r /run/service/<svc>` so operators don't need to remember the
 # s6 path or syntax. Waits up to 5 sec for the service to come back to `up`;
@@ -11,13 +11,13 @@ SVC=/run/service
 
 target=${1:-}
 case "$target" in
-  sshd|dashboard) services="$target" ;;
-  all|"") services="sshd dashboard" ;;
+  sshd|dashboard|relay) services="$target" ;;
+  all|"") services="sshd dashboard relay" ;;
   -h|--help|help)
     cat <<EOF
-usage: nbg-restart [sshd|dashboard|all]
+usage: nbg-restart [sshd|dashboard|relay|all]
 
-Restart one or both supervised services. Default: all. Each service is
+Restart one or all supervised services. Default: all. Each service is
 restarted via s6-svc -r, then nbg-restart waits up to 5 sec for the
 service to enter the 'up' state, reporting ok or TIMEOUT.
 

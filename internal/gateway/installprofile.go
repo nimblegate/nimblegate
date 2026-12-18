@@ -64,17 +64,18 @@ func (p InstallProfile) PushPort(declared, probed int) int {
 	return p.DefaultPushPort
 }
 
-// ProfileContainer is the published image: s6 supervises sshd and the
-// dashboard, compose publishes the ports, and no relay-service runs - the
-// container relays inline from post-receive.
+// ProfileContainer is the published image: s6 supervises sshd, the dashboard
+// and the relay service (as nbg-relay, on the default socket), and compose
+// publishes the ports.
 var ProfileContainer = InstallProfile{
 	Name:           "container",
 	AuthorizedKeys: "/srv/gateway/ssh/authorized_keys",
 	BindFix:        "set NIMBLEGATE_DASHBOARD_HOST=0.0.0.0 in compose (only behind a proxy that authenticates), or tunnel: ssh -L 7900:127.0.0.1:7900 user@host (127.0.0.1, not localhost - Docker publishes on IPv4)",
 
-	// The image supervises sshd and the dashboard only - no relay-service - so
-	// it relays inline from post-receive and has no backstop to report.
-	//
+	// The relay service also runs the reconcile backstop. It has no systemd
+	// unit; doctor finds its user from the socket.
+	HasRelayBackstop: true,
+
 	// compose publishes the gate on 2222 by default. The probe is no use here:
 	// it reaches sshd's port inside the container, not the published one.
 	DefaultPushPort: 2222,

@@ -381,8 +381,8 @@ func TestRunDoctorRelayBackstopIsShapeSpecific(t *testing.T) {
 		}
 	}
 
-	if _, ok := findCheck(RunDoctor(DoctorConfig{PolicyRoot: policyRoot, ReposRoot: reposRoot, Offline: true, Profile: ProfileContainer}), "", "Relay retry"); ok {
-		t.Error("container runs no backstop; it must not be told to start one")
+	if _, ok := findCheck(RunDoctor(DoctorConfig{PolicyRoot: policyRoot, ReposRoot: reposRoot, Offline: true, Profile: InstallProfile{Name: "no backstop", DefaultPushPort: 22}}), "", "Relay retry"); ok {
+		t.Error("a shape with no backstop must not be told to start one")
 	}
 
 	if err := WriteRelayStatus(policyRoot, "alpha", RelayStatus{OK: true}); err != nil {

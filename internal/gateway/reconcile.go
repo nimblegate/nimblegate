@@ -3,11 +3,13 @@
 package gateway
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -120,6 +122,12 @@ func ReconcileAll(reposRoot, policyRoot string) ([]ReconcileResult, error) {
 		}
 		if url == "" {
 			continue // no upstream configured; nothing to relay
+		}
+		if IsLocalUpstream(url) && relaySocketFromHook(bare) == "" &&
+			errors.Is(syscall.Access(LocalUpstreamPath(url), 2 /* W_OK */), syscall.EACCES) {
+			// A local-path upstream relays inline as the hook's user, who owns
+			// it; a relay user that may not write it has nothing to retry.
+			continue
 		}
 		n, rerr := reconcileRepo(bare, url, cred)
 		now := time.Now()

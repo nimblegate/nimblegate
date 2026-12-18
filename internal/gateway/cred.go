@@ -33,11 +33,27 @@ func (s FileCredentialStore) Save(repo, cred string) error {
 	if err := os.MkdirAll(filepath.Dir(s.file(repo)), 0o755); err != nil {
 		return err
 	}
-	p := s.file(repo)
-	if err := os.WriteFile(p, []byte(cred), 0o640); err != nil {
+	// Write and rename rather than rewrite in place: a hardened token is the
+	// relay user's 0600 file, which the dashboard cannot open but may replace
+	// when switching the repo back to standard.
+	f, err := os.CreateTemp(filepath.Dir(s.file(repo)), ".credential-*")
+	if err != nil {
 		return err
 	}
-	return os.Chmod(p, 0o640) // enforce the mode even if the file pre-existed with different perms
+	tmp := f.Name()
+	if err := f.Chmod(0o640); err != nil {
+		return errors.Join(err, f.Close(), os.Remove(tmp))
+	}
+	if _, err := f.WriteString(cred); err != nil {
+		return errors.Join(err, f.Close(), os.Remove(tmp))
+	}
+	if err := f.Close(); err != nil {
+		return errors.Join(err, os.Remove(tmp))
+	}
+	if err := os.Rename(tmp, s.file(repo)); err != nil {
+		return errors.Join(err, os.Remove(tmp))
+	}
+	return nil
 }
 
 func (s FileCredentialStore) Load(repo string) (string, error) {

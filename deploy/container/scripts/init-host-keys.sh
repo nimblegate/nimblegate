@@ -19,9 +19,37 @@ done
 # sshd reads it via AuthorizedKeysFile below. Single source of truth - no
 # sync between $SSH_DIR/authorized_keys and /home/git/.ssh/authorized_keys.
 touch "$SSH_DIR/authorized_keys"
-chown -R git:git /srv/gateway/repos /srv/gateway/cfg "$SSH_DIR"
+chown -R git:git /srv/gateway/repos
+# Files the relay service owns (a hardened token, its status files) stay its:
+# a blanket chown would hand a hardened token back to git on every start.
+find /srv/gateway/cfg ! -user nbg-relay -exec chown git:git {} +
+find "$SSH_DIR" -path "$SSH_DIR/relay" -prune -o -exec chown git:git {} +
 chmod 755 "$SSH_DIR"
 chmod 600 "$SSH_DIR/authorized_keys"
+
+# Relay service (nbg-relay, group git): it reads each repo's gateway.toml and
+# standard token through the group, writes relay-status.json and hardened
+# tokens into the repo dirs, and listens on /run/nimblegate. Per-repo dirs are
+# setgid so new files stay group git.
+# Repo dirs sit under cfg/_repos/<repo> behind cfg/<repo> symlinks (older
+# volumes: directly under cfg/), so they are found by their gateway.toml.
+find /srv/gateway/cfg -maxdepth 3 -type f -name gateway.toml | while read -r t; do
+  d=$(dirname "$t")
+  chmod g+rwxs "$d"
+  for f in "$d/gateway.toml" "$d/credential"; do
+    if [ -f "$f" ] && [ "$(stat -c %U "$f")" = git ]; then chmod g+r "$f"; fi
+  done
+done
+mkdir -p /run/nimblegate "$SSH_DIR/relay"
+chown nbg-relay:git /run/nimblegate
+chmod 750 /run/nimblegate
+# An ssh:// upstream used the git user's ~/.ssh (/srv/gateway/repos/.ssh)
+# while the container relayed inline; the relay user gets a copy once.
+if [ -d /srv/gateway/repos/.ssh ] && [ ! -e "$SSH_DIR/relay/.ssh" ]; then
+  cp -a /srv/gateway/repos/.ssh "$SSH_DIR/relay/.ssh"
+fi
+chown -R nbg-relay:git "$SSH_DIR/relay"
+chmod 700 "$SSH_DIR/relay"
 
 # Key-only sshd, git user only, using the persistent host keys + the
 # volume-mounted authorized_keys file (managed by the dashboard at /ssh-keys).

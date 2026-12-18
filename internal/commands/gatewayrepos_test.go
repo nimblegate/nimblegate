@@ -128,7 +128,7 @@ func TestReposPage_CredentialRotationSection(t *testing.T) {
 	// active repos table, with a <select name="repo"> picker instead of a
 	// per-row form. Same endpoint, same field names.
 	for _, want := range []string{
-		"Add or rotate upstream credential",
+		"Upstream tokens",
 		"/policy/repo/credential",
 		`name="upstream_credential"`,
 		`name="repo"`,

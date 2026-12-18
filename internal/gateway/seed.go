@@ -38,6 +38,12 @@ type SeedResult struct {
 // dangling ref. Errors never leak the credential - output is redacted the same
 // way Relay's is.
 func SeedFromUpstream(bareDir, upstreamURL, cred string) (SeedResult, error) {
+	return seedFromUpstream(bareDir, upstreamURL, cred)
+}
+
+// seedFromUpstream is SeedFromUpstream with extra repos git may read although
+// another user owns them (the relay service's staging repo).
+func seedFromUpstream(bareDir, upstreamURL, cred string, safeDirs ...string) (SeedResult, error) {
 	if strings.TrimSpace(upstreamURL) == "" {
 		return SeedResult{}, nil
 	}
@@ -52,7 +58,11 @@ func SeedFromUpstream(bareDir, upstreamURL, cred string) (SeedResult, error) {
 	cmd := exec.Command("git", "fetch", "--", upstreamURL,
 		"+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*")
 	cmd.Dir = bareDir
-	cmd.Env = append(upstreamGitEnv(upstreamURL, cred, [2]string{"safe.directory", bareDir}),
+	safe := [][2]string{{"safe.directory", bareDir}}
+	for _, d := range safeDirs {
+		safe = append(safe, [2]string{"safe.directory", d})
+	}
+	cmd.Env = append(upstreamGitEnv(upstreamURL, cred, safe...),
 		"GIT_ALLOW_PROTOCOL=file:git:http:https:ssh")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		msg := redactURLUserinfo(redactCred(string(out), cred))
