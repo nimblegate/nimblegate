@@ -161,6 +161,7 @@ func Check(args []string) int {
 	// not code.
 	shown := append(append([]engine.CheckResult{}, filtered...), engine.PolicyEntriesResults(e.EnabledExpanded, known)...)
 	shown = append(shown, unboundProjectResults(unboundProject, e.EnabledExpanded)...)
+	shown = append(shown, engine.WhitelistSkippedResults(wl)...)
 	exit := engine.FormatResults(os.Stdout, shown)
 
 	// Phase 1 Slice 4: surface lifecycle-filtered frames as a one-line

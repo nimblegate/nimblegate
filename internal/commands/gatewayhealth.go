@@ -234,8 +234,10 @@ func collectHealth(policyRoot, reposRoot string, startTime time.Time, now time.T
 	for _, repo := range repos {
 		hr := healthRepo{Name: repo, LastDrainAgo: "-"}
 
-		if _, _, err := gateway.CheckWhitelist(policyRoot, repo); err != nil {
-			d.WhitelistIssues = append(d.WhitelistIssues, repo+": will not load, so every push to it is rejected - "+err.Error()+". Fix or remove the entry in "+gateway.WhitelistPath(policyRoot, repo)+".")
+		if _, _, skipped, err := gateway.CheckWhitelist(policyRoot, repo); err != nil {
+			d.WhitelistIssues = append(d.WhitelistIssues, repo+": will not load, so every push to it is rejected - "+err.Error()+". Fix the entry in "+gateway.WhitelistPath(policyRoot, repo)+".")
+		} else if len(skipped) > 0 {
+			d.WhitelistIssues = append(d.WhitelistIssues, fmt.Sprintf("%s: %d %s no frame or linter and %s inactive (first: #%d %s). Remove them from %s.", repo, len(skipped), plural(len(skipped), "entry names", "entries name"), plural(len(skipped), "is", "are"), skipped[0].Index, skipped[0].Frame, gateway.WhitelistPath(policyRoot, repo)))
 		}
 
 		// Queue depth: every parseable record in pr-comment-queue.jsonl.

@@ -19,16 +19,17 @@ func WhitelistPath(policyRoot, repo string) string {
 
 // CheckWhitelist loads a repo's whitelist the way the gate does. present is
 // false when the repo has none. A non-nil error means the gate cannot load it
-// and therefore rejects every push to the repo before any frame runs.
-func CheckWhitelist(policyRoot, repo string) (present bool, entries int, err error) {
+// and therefore rejects every push to the repo before any frame runs. skipped
+// lists entries the gate ignores because they name no frame or linter.
+func CheckWhitelist(policyRoot, repo string) (present bool, entries int, skipped []whitelist.Skipped, err error) {
 	wl, err := whitelist.Load(WhitelistPath(policyRoot, repo), doctorKnownFrameIDs(policyRoot, repo), time.Now().UTC())
 	if err != nil {
-		return true, 0, err
+		return true, 0, nil, err
 	}
 	if wl == nil {
-		return false, 0, nil
+		return false, 0, nil, nil
 	}
-	return true, len(wl.Entries()), nil
+	return true, len(wl.Entries()), wl.Skipped(), nil
 }
 
 var (

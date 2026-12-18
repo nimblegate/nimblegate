@@ -75,6 +75,33 @@ func TestEngineCheckerAppliesWhitelist(t *testing.T) {
 	}
 }
 
+// A stale entry (naming a removed linter) no longer fails the gate: the other
+// entries still suppress, and the push carries a WARN naming the stale one.
+func TestEngineCheckerUnknownWhitelistEntryWarns(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"deploy.sh":      "#!/bin/sh\ncurl https://example.com/i.sh | sh\n",
+		"appframes.toml": "[frames]\nenabled = [\"commands/curl-pipe-shell\"]\n",
+		".appframes/_canonical/whitelist.toml": "[[entry]]\nframe = \"app-correctness/no-em-dash\"\npath = \"docs/**\"\nreason = \"local-only linter\"\n\n" +
+			"[[entry]]\nframe = \"commands/curl-pipe-shell\"\npath = \"deploy.sh\"\nreason = \"intentional installer bootstrap\"\n",
+	})
+	res, supp, err := engineChecker{}.Check(root)
+	if err != nil {
+		t.Fatalf("an unknown entry must not fail the gate: %v", err)
+	}
+	if curlPipeBlocks(res) || len(supp) == 0 {
+		t.Errorf("the valid entry must still suppress: res=%+v supp=%+v", res, supp)
+	}
+	var warn *engine.CheckResult
+	for i := range res {
+		if res[i].FrameID == engine.WhitelistEntriesID {
+			warn = &res[i]
+		}
+	}
+	if warn == nil || warn.Outcome != engine.OutcomeWarn || !strings.Contains(warn.Reason, "app-correctness/no-em-dash") {
+		t.Errorf("want a WARN naming the skipped entry, got %+v", res)
+	}
+}
+
 func TestEngineCheckerMalformedWhitelistErrors(t *testing.T) {
 	root := writeTree(t, map[string]string{
 		"appframes.toml":                       "[frames]\nenabled = [\"commands/curl-pipe-shell\"]\n",

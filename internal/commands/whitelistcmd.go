@@ -36,14 +36,25 @@ type whitelistEntryOut struct {
 // whitelist list`. Source is the path the file was loaded from (or
 // empty if no whitelist exists yet).
 type whitelistListOutput struct {
-	Source   string              `json:"source"`
-	Total    int                 `json:"total"`
-	Active   int                 `json:"active"`
-	Expired  int                 `json:"expired"`
-	Unused   int                 `json:"unused"`
-	Entries  []whitelistEntryOut `json:"entries"`
-	HasError bool                `json:"has_error,omitempty"`
-	Error    string              `json:"error,omitempty"`
+	Source   string                `json:"source"`
+	Total    int                   `json:"total"`
+	Active   int                   `json:"active"`
+	Expired  int                   `json:"expired"`
+	Unused   int                   `json:"unused"`
+	Entries  []whitelistEntryOut   `json:"entries"`
+	Skipped  []whitelistSkippedOut `json:"skipped,omitempty"`
+	HasError bool                  `json:"has_error,omitempty"`
+	Error    string                `json:"error,omitempty"`
+}
+
+// whitelistSkippedOut is an entry skipped at load: it names no frame or
+// linter, so it suppresses nothing.
+type whitelistSkippedOut struct {
+	Index  int    `json:"index"`
+	Frame  string `json:"frame"`
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
+	Why    string `json:"why"`
 }
 
 // Whitelist routes the `nimblegate whitelist <subcommand>` family.
@@ -181,6 +192,9 @@ func whitelistList(args []string) int {
 			})
 		}
 		out.Total = len(entries)
+		for _, sk := range wl.Skipped() {
+			out.Skipped = append(out.Skipped, whitelistSkippedOut{Index: sk.Index, Frame: sk.Frame, Path: sk.Path, Reason: sk.Reason, Why: sk.Why})
+		}
 	}
 
 	if *asJSON {
@@ -201,7 +215,7 @@ func whitelistList(args []string) int {
 		fmt.Fprintf(os.Stderr, "nimblegate whitelist: %v\n", loadErr)
 		return 2
 	}
-	if wl == nil || out.Total == 0 {
+	if wl == nil || (out.Total == 0 && len(out.Skipped) == 0) {
 		fmt.Println("No whitelist entries.")
 		fmt.Printf("(checked %s)\n", root+"/.appframes/_canonical/whitelist.toml")
 		return 0
@@ -226,6 +240,10 @@ func whitelistList(args []string) int {
 		if e.Expires != "" {
 			fmt.Printf("%-14s  %-8s  %-11s  %-44s    └─ expires: %s\n", "", "", "", "", e.Expires)
 		}
+	}
+	for _, sk := range out.Skipped {
+		fmt.Printf("%-14s  %-8s  %-11s  %-44s  %s\n", "inactive", "-", "-", sk.Frame, sk.Path)
+		fmt.Printf("%-14s  %-8s  %-11s  %-44s    └─ entry #%d skipped: %s\n", "", "", "", "", sk.Index, sk.Why)
 	}
 	return 0
 }

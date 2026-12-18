@@ -340,7 +340,8 @@ func TestHealth_relayErrorDropsGitHints(t *testing.T) {
 func TestHealth_brokenWhitelistRenders(t *testing.T) {
 	root := t.TempDir()
 	for repo, wl := range map[string]string{
-		"broken": "[[entry]]\nframe = \"app-correctness/removed-linter\"\npath = \"a.go\"\nreason = \"linter since removed\"\n",
+		"broken": "[[entry]]\nframe = \"security/no-hardcoded-credentials\"\npath = \"a.go\"\n",
+		"stale":  "[[entry]]\nframe = \"app-correctness/removed-linter\"\npath = \"a.go\"\nreason = \"linter since removed\"\n",
 		"fine":   "[[entry]]\nframe = \"security/no-hardcoded-credentials\"\npath = \"a_test.go\"\nreason = \"fixture\"\n",
 		"none":   "",
 	} {
@@ -359,8 +360,9 @@ func TestHealth_brokenWhitelistRenders(t *testing.T) {
 	}
 
 	d := collectHealth(root, "", time.Now().Add(-time.Minute), time.Now())
-	if len(d.WhitelistIssues) != 1 || !strings.HasPrefix(d.WhitelistIssues[0], "broken: will not load") {
-		t.Fatalf("want exactly the broken repo flagged, got %q", d.WhitelistIssues)
+	joined := strings.Join(d.WhitelistIssues, "\n")
+	if len(d.WhitelistIssues) != 2 || !strings.Contains(joined, "broken: will not load") || !strings.Contains(joined, "stale: 1 entry names no frame or linter and is inactive (first: #1 app-correctness/removed-linter)") {
+		t.Fatalf("want the broken and the stale repo flagged, got %q", d.WhitelistIssues)
 	}
 	var buf bytes.Buffer
 	if err := renderHealth(&buf, d); err != nil {

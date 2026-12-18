@@ -54,8 +54,26 @@ type resolved struct {
 // suppression passes (the pipeline already does this).
 type Whitelist struct {
 	entries []*resolved
+	skipped []Skipped
 	source  string
 }
+
+// Skipped is an entry left out at load because its frame ID or category
+// names nothing the policy defines (a removed frame, a local-only linter).
+// It suppresses nothing; callers report it so it is not missed.
+type Skipped struct {
+	Index  int // 1-based position in the file
+	Frame  string
+	Path   string
+	Reason string
+	Why    string
+}
+
+// unknownFrameError marks the one validation failure Load tolerates: the
+// entry is well-formed but names no registered frame or linter.
+type unknownFrameError struct{ msg string }
+
+func (e unknownFrameError) Error() string { return e.msg }
 
 // HygieneReport summarizes whitelist health for surface in `nimblegate lint`.
 type HygieneReport struct {
@@ -80,8 +98,10 @@ const defaultPath = "**"
 
 // LoadFromProject loads .appframes/_canonical/whitelist.toml relative to
 // projectRoot. Returns nil, nil if the file does not exist (no
-// exemptions). All other failures (malformed TOML, missing reason, bad
-// expires format, unknown frame ID) are hard errors.
+// exemptions). An entry whose frame ID or category is unknown is skipped
+// and listed by Skipped, so one stale entry cannot disable the rest. All
+// other failures (malformed TOML, missing reason, bad frame syntax, bad
+// path glob, bad expires format) are hard errors.
 //
 // knownFrameIDs lets the loader catch typos like "command-safetly/curl-pipe-shell"
 // before they grant unintended exemptions. Pass nil to skip this check
@@ -113,6 +133,15 @@ func Load(path string, knownFrameIDs map[string]bool, today time.Time) (*Whiteli
 	w := &Whitelist{source: path}
 	for i, e := range raw.Entry {
 		r, err := resolveEntry(e, knownFrameIDs, today, i+1)
+		var unknown unknownFrameError
+		if errors.As(err, &unknown) {
+			p := e.Path
+			if p == "" {
+				p = defaultPath
+			}
+			w.skipped = append(w.skipped, Skipped{Index: i + 1, Frame: e.Frame, Path: p, Reason: e.Reason, Why: unknown.msg})
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("whitelist: %s: entry #%d: %w", path, i+1, err)
 		}
@@ -136,8 +165,9 @@ func resolveEntry(e Entry, knownFrameIDs map[string]bool, today time.Time, idx i
 		return nil, errors.New("'reason' is required (audit-grade: bypasses must say why)")
 	}
 
-	// Frame ID validation. Accept: "*", "category/*", or "category/name".
-	if err := validateFrameSpec(e.Frame, knownFrameIDs); err != nil {
+	// Frame syntax first; whether the ID exists is checked last, so an
+	// unknown-ID entry is skipped only when everything else about it is valid.
+	if err := validateFrameSpec(e.Frame, nil); err != nil {
 		return nil, err
 	}
 
@@ -161,6 +191,9 @@ func resolveEntry(e Entry, knownFrameIDs map[string]bool, today time.Time, idx i
 		}
 		r.expiresAt = t
 		r.expired = !today.IsZero() && !today.UTC().Before(t.AddDate(0, 0, 1))
+	}
+	if err := validateFrameSpec(e.Frame, knownFrameIDs); err != nil {
+		return nil, err
 	}
 	return r, nil
 }
@@ -191,10 +224,10 @@ func validateFrameSpec(spec string, knownFrameIDs map[string]bool) error {
 				return nil
 			}
 		}
-		return fmt.Errorf("unknown category in 'frame' %q (no registered frames match prefix %q)", spec, prefix)
+		return unknownFrameError{fmt.Sprintf("unknown category in 'frame' %q (no registered frames match prefix %q)", spec, prefix)}
 	}
 	if !knownFrameIDs[spec] {
-		return fmt.Errorf("unknown frame ID %q (typo? not registered? check `nimblegate list`)", spec)
+		return unknownFrameError{fmt.Sprintf("unknown frame ID %q (typo? not registered? check `nimblegate list`)", spec)}
 	}
 	return nil
 }
@@ -268,6 +301,15 @@ func (w *Whitelist) Hygiene() HygieneReport {
 		}
 	}
 	return rep
+}
+
+// Skipped lists the entries left out at load because they name no
+// registered frame or linter. Nil-safe.
+func (w *Whitelist) Skipped() []Skipped {
+	if w == nil {
+		return nil
+	}
+	return w.skipped
 }
 
 // Source returns the path the whitelist was loaded from (for error

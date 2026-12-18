@@ -88,32 +88,81 @@ expires = "next tuesday"
 	}
 }
 
-func TestLoad_UnknownFrameIDHardError(t *testing.T) {
+// An entry naming no registered frame is skipped, not fatal: one stale entry
+// must not switch off every other exemption (hit on a gateway 2026-11-28).
+func TestLoad_UnknownFrameIDSkipped(t *testing.T) {
 	path := writeWhitelist(t, `
 [[entry]]
 frame   = "security/no-such-frame"
 path    = "vendor/**"
 reason  = "typo demo"
 `)
-	_, err := Load(path, knownFrames(), time.Now())
-	if err == nil {
-		t.Fatal("unknown frame ID should fail-closed; got nil error")
+	wl, err := Load(path, knownFrames(), time.Now())
+	if err != nil {
+		t.Fatalf("an unknown frame ID must not fail the load: %v", err)
 	}
-	if !strings.Contains(err.Error(), "unknown frame") {
-		t.Errorf("error should say 'unknown frame'; got %v", err)
+	if wl.Count() != 0 {
+		t.Errorf("a skipped entry must not be active, count = %d", wl.Count())
+	}
+	sk := wl.Skipped()
+	if len(sk) != 1 || sk[0].Index != 1 || sk[0].Frame != "security/no-such-frame" || sk[0].Path != "vendor/**" || !strings.Contains(sk[0].Why, "unknown frame") {
+		t.Errorf("skipped = %+v", sk)
+	}
+	if wl.Match("security/no-such-frame", "vendor/x.go", "") {
+		t.Error("a skipped entry must suppress nothing")
 	}
 }
 
-func TestLoad_UnknownCategoryWildcardHardError(t *testing.T) {
+func TestLoad_UnknownCategoryWildcardSkipped(t *testing.T) {
 	path := writeWhitelist(t, `
 [[entry]]
 frame   = "made-up-category/*"
-path    = "**"
 reason  = "covers nothing"
 `)
-	_, err := Load(path, knownFrames(), time.Now())
-	if err == nil {
-		t.Fatal("unknown category wildcard should fail-closed; got nil error")
+	wl, err := Load(path, knownFrames(), time.Now())
+	if err != nil {
+		t.Fatalf("an unknown category must not fail the load: %v", err)
+	}
+	if sk := wl.Skipped(); len(sk) != 1 || sk[0].Path != "**" || !strings.Contains(sk[0].Why, "unknown category") {
+		t.Errorf("skipped = %+v", sk)
+	}
+}
+
+func TestLoad_UnknownIDKeepsOtherEntries(t *testing.T) {
+	path := writeWhitelist(t, `
+[[entry]]
+frame   = "app-correctness/no-em-dash"
+path    = "docs/**"
+reason  = "local-only linter"
+
+[[entry]]
+frame   = "security/no-hardcoded-credentials"
+path    = "testdata/**"
+reason  = "fixtures"
+`)
+	wl, err := Load(path, knownFrames(), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wl.Count() != 1 || len(wl.Skipped()) != 1 || wl.Skipped()[0].Index != 1 {
+		t.Fatalf("want 1 active + entry #1 skipped, got count=%d skipped=%+v", wl.Count(), wl.Skipped())
+	}
+	if !wl.Match("security/no-hardcoded-credentials", "testdata/k.txt", "") {
+		t.Error("the valid entry must still suppress")
+	}
+}
+
+// Only the unknown ID is tolerated: an unknown-ID entry that is also
+// malformed still fails the whole load.
+func TestLoad_UnknownIDOtherwiseInvalidStillFails(t *testing.T) {
+	for name, body := range map[string]string{
+		"no reason":   "[[entry]]\nframe = \"security/no-such-frame\"\n",
+		"bad expires": "[[entry]]\nframe = \"security/no-such-frame\"\nreason = \"x\"\nexpires = \"soon\"\n",
+		"bad syntax":  "[[entry]]\nframe = \"nocategory\"\nreason = \"x\"\n",
+	} {
+		if _, err := Load(writeWhitelist(t, body), knownFrames(), time.Now()); err == nil {
+			t.Errorf("%s: want a hard error", name)
+		}
 	}
 }
 

@@ -223,7 +223,7 @@ func lintAt(root string, stderr io.Writer) int {
 		fmt.Println("   (fail-closed: gates fire normally until the whitelist parses cleanly)")
 		fmt.Println()
 		// Don't fail lint - keep going so the rest of the report is useful.
-	} else if wl != nil && wl.Count() > 0 {
+	} else if wl != nil && (wl.Count() > 0 || len(wl.Skipped()) > 0) {
 		entries := wl.Entries()
 		expired := 0
 		expiredEntries := []whitelist.EntryView{}
@@ -238,6 +238,9 @@ func lintAt(root string, stderr io.Writer) int {
 		for _, e := range expiredEntries {
 			fmt.Printf("  ⚠ expired: frame=%s path=%s (expires=%s): %s\n",
 				e.Frame, e.Path, e.Expires, e.Reason)
+		}
+		for _, sk := range wl.Skipped() {
+			fmt.Printf("  ⚠ inactive: entry #%d frame=%s path=%s: %s\n", sk.Index, sk.Frame, sk.Path, sk.Why)
 		}
 		fmt.Println("  (run `nimblegate whitelist list --unused` after `nimblegate check` for usage hygiene)")
 		fmt.Println()

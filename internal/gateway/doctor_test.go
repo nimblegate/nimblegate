@@ -467,13 +467,13 @@ func TestRunDoctorProbesDeclaredPort(t *testing.T) {
 }
 
 // The gate loads the repo's whitelist before any frame runs and refuses the
-// push when it cannot, reporting only a bare "rejected" to the pusher because
-// the cause names gateway internals. Removing a linter while its suppressions
-// remained did exactly that here: every push failed and the reason was only in
-// the events file. Doctor now says it in one line.
+// push when it cannot parse it, reporting only a bare "rejected" to the pusher
+// because the cause names gateway internals; doctor says it in one line. An
+// entry naming a removed frame or linter used to do the same to every push;
+// it is now skipped with a WARN, and doctor lists it.
 func TestRunDoctorWhitelist(t *testing.T) {
 	policyRoot, reposRoot := doctorRoots(t)
-	for _, n := range []string{"stale", "valid", "linter-entry", "absent"} {
+	for _, n := range []string{"stale", "broken", "valid", "linter-entry", "absent"} {
 		doctorSeed(t, policyRoot, reposRoot, n, AddOptions{UpstreamURL: "https://github.com/x/" + n + ".git", GateAllRefs: true})
 	}
 	writeWL := func(repo, body string) {
@@ -487,6 +487,7 @@ func TestRunDoctorWhitelist(t *testing.T) {
 		}
 	}
 	writeWL("stale", "[[entry]]\nframe = \"app-correctness/todo-markers\"\npath = \"appframes.toml\"\nreason = \"linter since removed\"\n")
+	writeWL("broken", "[[entry]]\nframe = \"security/no-hardcoded-credentials\"\npath = \"a.go\"\n")
 	writeWL("valid", "[[entry]]\nframe = \"security/no-hardcoded-credentials\"\npath = \"internal/checks/*_test.go\"\nreason = \"fixtures are fake by design\"\n")
 	writeWL("linter-entry", "[[entry]]\nframe = \"app-correctness/no-em-dash\"\npath = \"docs/**\"\nreason = \"prose uses them deliberately\"\n")
 	// The linter that entry names must be enabled for the id to be known.
@@ -497,7 +498,8 @@ func TestRunDoctorWhitelist(t *testing.T) {
 
 	rep := RunDoctor(DoctorConfig{PolicyRoot: policyRoot, ReposRoot: reposRoot, Offline: true, Profile: ProfileBareMetal})
 	for repo, want := range map[string]DoctorStatus{
-		"stale":        DoctorFail,
+		"stale":        DoctorWarn,
+		"broken":       DoctorFail,
 		"valid":        DoctorOK,
 		"linter-entry": DoctorOK,
 		"absent":       DoctorInfo,
@@ -513,6 +515,9 @@ func TestRunDoctorWhitelist(t *testing.T) {
 	}
 	if c, _ := findCheck(rep, "stale", "Whitelist"); c.Fix == "" || !strings.Contains(c.Reason, "todo-markers") {
 		t.Errorf("a stale entry must name itself and carry a fix, got %+v", c)
+	}
+	if c, _ := findCheck(rep, "stale", "Whitelist"); !strings.Contains(c.Reason, "1 entry names no frame") {
+		t.Errorf("stale reason = %q", c.Reason)
 	}
 	if c, _ := findCheck(rep, "valid", "Whitelist"); !strings.Contains(c.Reason, "1 entry") {
 		t.Errorf("an OK whitelist should report its entry count, got %q", c.Reason)
