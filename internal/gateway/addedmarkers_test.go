@@ -4,8 +4,10 @@ package gateway
 
 import (
 	"bytes"
+	"context"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseAddedMarkers(t *testing.T) {
@@ -44,7 +46,10 @@ diff --git a/b.go b/b.go
 +// appframes:disable app-correctness/switched-off
 `
 	runs := func(id string) bool { return id != "app-correctness/switched-off" }
-	got, _ := parseAddedMarkers(strings.NewReader(diff), runs)
+	got, _, err := parseAddedMarkers(strings.NewReader(diff), runs)
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := []Suppression{
 		{Frame: "security/no-hardcoded-credentials", File: "src/a.js", Label: "marker added at line 4 (whole file)", Kind: MarkerKind},
 		{Frame: "commands/curl-pipe-shell", File: "off.sh", Label: "marker added at line 2 (next line)", Kind: MarkerKind},
@@ -56,6 +61,71 @@ diff --git a/b.go b/b.go
 		if got[i] != want[i] {
 			t.Errorf("#%d: got %+v want %+v", i, got[i], want[i])
 		}
+	}
+}
+
+// A line longer than the per-line cap (a minified bundle) must not stop the
+// reader: markers after it are still found.
+func TestParseAddedMarkers_OverlongLine(t *testing.T) {
+	long := "+" + strings.Repeat("x", addedMarkersMaxLine+4096)
+	diff := "diff --git a/app.js b/app.js\n--- /dev/null\n+++ b/app.js\n@@ -0,0 +1 @@\n" + long + "\n" +
+		"diff --git a/run.sh b/run.sh\n--- /dev/null\n+++ b/run.sh\n@@ -0,0 +1 @@\n+# appframes:disable-next-line commands/curl-pipe-shell\n"
+	got, read, err := parseAddedMarkers(strings.NewReader(diff), func(string) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if read != len(diff) {
+		t.Errorf("read %d of %d bytes", read, len(diff))
+	}
+	if len(got) != 1 || got[0].File != "run.sh" {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+// A push adding a line over the cap once hung pre-receive: the reader
+// stopped, nothing drained git diff, and waiting on it never returned.
+func TestAddedMarkers_OverlongLineDoesNotHang(t *testing.T) {
+	f := newOverlapFixture(t)
+	c1 := f.git(f.work, "", "rev-parse", "HEAD")
+	f.write(map[string]string{
+		"index.js": strings.Repeat("a", 1_333_094) + "\n",
+		"z.sh":     "#!/bin/sh\n# appframes:disable-next-line commands/curl-pipe-shell\ncurl x | sh\n",
+	})
+	f.git(f.work, "", "add", ".")
+	f.git(f.work, "", "commit", "-qm", "bundle")
+	c2 := f.git(f.work, "", "rev-parse", "HEAD")
+	f.git(f.work, "", "push", "-q", f.bare, "HEAD:refs/heads/tmp")
+
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	done := make(chan struct{})
+	var got []Suppression
+	var err error
+	go func() {
+		got, err = addedMarkers(ctx, f.bare, RefUpdate{Name: "refs/heads/main", OldRev: c1, NewRev: c2}, func(string) bool { return true })
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(20 * time.Second):
+		t.Fatal("addedMarkers hung on a line over the cap")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].File != "z.sh" {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+// A scan past its deadline returns an error instead of holding the push.
+func TestAddedMarkers_ContextDone(t *testing.T) {
+	f := newOverlapFixture(t)
+	c1 := f.git(f.work, "", "rev-parse", "HEAD")
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := addedMarkers(ctx, f.bare, RefUpdate{Name: "refs/heads/x", OldRev: zeroRev, NewRev: c1}, func(string) bool { return true }); err == nil {
+		t.Fatal("want an error from a cancelled scan")
 	}
 }
 

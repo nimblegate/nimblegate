@@ -137,7 +137,10 @@ func RunPreReceive(d PreReceiveDeps, stdin io.Reader, stdout io.Writer) int {
 			// A marker arrives inside the push, written by the pusher, so the
 			// ones this push adds are recorded like whitelist exemptions. Best
 			// effort: visibility, never a reason to reject.
-			if added, err := addedMarkers(context.Background(), d.GitDir, r, markerRuns); err != nil {
+			mctx, mcancel := context.WithTimeout(context.Background(), addedMarkersTimeout)
+			added, err := addedMarkers(mctx, d.GitDir, r, markerRuns)
+			mcancel()
+			if err != nil {
 				if d.PolicyRoot != "" {
 					_ = AppendEvent(d.PolicyRoot, Event{Event: "marker-scan-failed", Repo: d.Policy.Repo, OK: false, Payload: map[string]any{"ref": r.Name, "error": err.Error()}})
 				}

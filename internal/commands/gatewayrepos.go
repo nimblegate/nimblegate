@@ -150,7 +150,6 @@ func renderReposPage(w io.Writer, opts reposPageOpts) error {
 	// nothing (no banner clutter when everything's wired correctly).
 	renderRepoIssuesBanner(w, rows, opts)
 
-
 	// Archived repos.
 	if len(archivedRepos) > 0 {
 		fmt.Fprintf(w, `<details class="frame gw-archived"><summary class="gw-section-head">Archived repos (%d)</summary>`, len(archivedRepos))
