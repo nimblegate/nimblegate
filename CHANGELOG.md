@@ -33,6 +33,11 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- A push adding a line over 1 MiB (a minified bundle, for example) no longer
+  hangs: the disable-marker scan stopped reading at the long line and then
+  waited on `git diff` forever. Only the start of such a line is checked now (a
+  marker must start its line), and the scan has a two-minute limit; past it the
+  push goes on and the feed records `marker-scan-failed`.
 - The relay service unit now starts after the network is up
   (`network-online.target`), so its first upstream check after a reboot no
   longer reports every repo as failing for a few minutes. Existing installs:
