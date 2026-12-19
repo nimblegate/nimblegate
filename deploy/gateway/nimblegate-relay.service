@@ -1,6 +1,7 @@
 [Unit]
 Description=nimblegate gateway upstream relay (privilege-separated)
-After=network.target
+Wants=network-online.target
+After=network-online.target
 
 [Service]
 # The relay is the privilege boundary for upstream delivery. It runs as a

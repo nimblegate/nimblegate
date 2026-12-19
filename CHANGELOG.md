@@ -33,6 +33,11 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- The relay service unit now starts after the network is up
+  (`network-online.target`), so its first upstream check after a reboot no
+  longer reports every repo as failing for a few minutes. Existing installs:
+  copy the new `deploy/gateway/nimblegate-relay.service` and run
+  `systemctl daemon-reload`.
 - The feed's Export JSONL / Export CSV links now export what the repo and
   only-rejects filters select, instead of the whole log.
 - A whitelist entry naming a frame or linter the policy does not define (a
