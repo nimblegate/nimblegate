@@ -883,3 +883,44 @@ func TestDoctorCheckObjectValidation(t *testing.T) {
 		t.Fatalf("validation on: want OK, got %+v", got)
 	}
 }
+
+func TestDoctorCheckLastPush(t *testing.T) {
+	policyRoot := t.TempDir()
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	var got []DoctorCheck
+	add := func(c DoctorCheck) { got = append(got, c) }
+
+	doctorCheckLastPush(add, policyRoot, "idle", now)
+	if len(got) != 1 || got[0].Status != DoctorInfo || got[0].Reason != "no pushes recorded yet" {
+		t.Fatalf("no audit log: %+v", got)
+	}
+
+	if err := os.MkdirAll(filepath.Join(policyRoot, "busy"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(policyRoot, "busy", "audit.log")
+	for _, r := range []AuditRecord{
+		{Time: now.Add(-30 * 24 * time.Hour), Repo: "busy", Accept: true},
+		{Time: now.Add(-3 * 24 * time.Hour), Repo: "busy", Accept: false},
+	} {
+		if err := AppendAudit(log, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got = nil
+	doctorCheckLastPush(add, policyRoot, "busy", now)
+	if len(got) != 1 || got[0].Status != DoctorInfo || got[0].Reason != "2026-12-17 12:00Z, 3 days ago (rejected)" {
+		t.Fatalf("last push: %+v", got)
+	}
+}
+
+func TestDoctorAgo(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		10 * time.Second: "just now", 5 * time.Minute: "5 min ago", 3 * time.Hour: "3 h ago",
+		30 * time.Hour: "1 day ago", 12 * 24 * time.Hour: "12 days ago",
+	} {
+		if got := doctorAgo(d); got != want {
+			t.Errorf("%v: got %q want %q", d, got, want)
+		}
+	}
+}
