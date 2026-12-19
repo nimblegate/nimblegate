@@ -61,9 +61,47 @@ func remoteHeads(upstreamURL, cred string) (map[string]string, error) {
 	cmd.Env = upstreamGitEnv(upstreamURL, cred)
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, err
+		return nil, withGitStderr(err)
 	}
 	return parseRefMap(string(out)), nil
+}
+
+// withGitStderr adds the end of git's own message to a failed command's
+// error: "exit status 128" alone cannot tell an expired token from a missing
+// repo or an unknown host key. Callers redact the result before logging it.
+func withGitStderr(err error) error {
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) {
+		return err
+	}
+	// git's own "fatal:" / "error:" / "remote:" lines say what went wrong;
+	// the trailing "Please make sure you have the correct access rights"
+	// boilerplate and "hint:" lines do not.
+	var keep, other []string
+	for _, l := range strings.Split(string(ee.Stderr), "\n") {
+		l = strings.TrimSpace(l)
+		switch {
+		case l == "" || strings.HasPrefix(l, "hint:"):
+		case strings.HasPrefix(l, "fatal:"), strings.HasPrefix(l, "error:"), strings.HasPrefix(l, "remote:"):
+			keep = append(keep, l)
+		default:
+			other = append(other, l)
+		}
+	}
+	if len(keep) == 0 && len(other) > 0 {
+		keep = other[len(other)-1:]
+	}
+	if len(keep) == 0 {
+		return err
+	}
+	if len(keep) > 2 {
+		keep = keep[len(keep)-2:]
+	}
+	msg := strings.Join(keep, "; ")
+	if len(msg) > 300 {
+		msg = msg[:300] + "..."
+	}
+	return fmt.Errorf("%w: %s", err, msg)
 }
 
 // parseRefMap parses "sha<ws>refname" lines (both for-each-ref's space and

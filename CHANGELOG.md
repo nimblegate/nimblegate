@@ -23,6 +23,13 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   config group-readable for it. Local-path upstreams keep relaying as `git`.
 - A post-receive hook written without a relay socket now uses a running relay
   service at `/run/nimblegate/relay.sock`.
+- `gateway doctor` shows each repo's last push: when, how long ago, and
+  whether it was accepted, rejected or only observed - an unused repo is easy
+  to spot.
+- A failed upstream check now logs git's own message, for example
+  `exit status 128: remote: Repository not found.`, instead of only the exit
+  status (the relay service's log and `gateway doctor`). Credentials are
+  redacted.
 
 - Gateway: every `appframes:disable` marker a push adds is recorded like a
   whitelist exemption - rule, file, line, and whole-file or next-line form -

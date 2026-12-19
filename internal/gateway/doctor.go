@@ -560,6 +560,8 @@ func doctorCheckRepo(rep *DoctorReport, add func(DoctorCheck), cfg DoctorConfig,
 	// has), and the reconcile backstop records drift where it runs. A failure
 	// from either wins - the point of the check is a gate that accepts pushes
 	// the upstream never receives.
+	doctorCheckLastPush(add, cfg.PolicyRoot, name, time.Now())
+
 	rs, haveStatus := ReadRelayStatus(cfg.PolicyRoot, name)
 	push, havePush := lastPush[name]
 	switch {
@@ -763,4 +765,41 @@ func doctorCheckObjectValidation(add func(DoctorCheck), name, barePath string) {
 	add(DoctorCheck{Repo: name, Name: "Object validation", Status: DoctorWarn,
 		Reason: "receive.fsckObjects is off: malformed pushed trees reach the scan instead of being refused by git",
 		Fix:    "as the repo's owner: git -C " + barePath + " config receive.fsckObjects true (new repos get it at registration)"})
+}
+
+// doctorCheckLastPush says when the repo last received a push and what the
+// gate decided, so a repo nobody uses any more is easy to spot. Informative
+// only: an idle repo is not a fault.
+func doctorCheckLastPush(add func(DoctorCheck), policyRoot, name string, now time.Time) {
+	recs := tailParse(filepath.Join(policyRoot, name, "audit.log"), 1)
+	if len(recs) == 0 {
+		add(DoctorCheck{Repo: name, Name: "Last push", Status: DoctorInfo, Reason: "no pushes recorded yet"})
+		return
+	}
+	r := recs[len(recs)-1]
+	outcome := "accepted"
+	switch {
+	case r.Observed:
+		outcome = "observed, would have been rejected"
+	case !r.Accept:
+		outcome = "rejected"
+	}
+	add(DoctorCheck{Repo: name, Name: "Last push", Status: DoctorInfo,
+		Reason: fmt.Sprintf("%s, %s (%s)", r.Time.UTC().Format("2006-01-02 15:04Z"), doctorAgo(now.Sub(r.Time)), outcome)})
+}
+
+// doctorAgo renders the time since a past event: "just now", "5 min ago",
+// "3 h ago", "12 days ago".
+func doctorAgo(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return fmt.Sprintf("%d min ago", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%d h ago", int(d.Hours()))
+	case d < 48*time.Hour:
+		return "1 day ago"
+	}
+	return fmt.Sprintf("%d days ago", int(d.Hours()/24))
 }

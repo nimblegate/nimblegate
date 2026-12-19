@@ -3,7 +3,9 @@
 package gateway
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -210,5 +212,34 @@ func TestListActiveRepos(t *testing.T) {
 	}
 	if set["dormant"] || set["_repos"] {
 		t.Fatalf("listed an inactive/internal repo: %v", got)
+	}
+}
+
+// A failed ls-remote carries git's own message, not only "exit status 128".
+func TestReconcileRepo_errorCarriesGitMessage(t *testing.T) {
+	reposRoot := t.TempDir()
+	activateBareWithCommit(t, reposRoot, "r")
+	bare := filepath.Join(reposRoot, "_repos", "r.git")
+	if _, err := os.Stat(bare); err != nil {
+		bare = filepath.Join(reposRoot, "r.git")
+	}
+	_, err := reconcileRepo(bare, "file:///nonexistent/upstream.git", "")
+	if err == nil {
+		t.Fatal("want an error for a missing upstream")
+	}
+	if !strings.Contains(err.Error(), "exit status 128: ") || !strings.Contains(err.Error(), "does not appear to be a git repository") {
+		t.Fatalf("error lacks git's message: %v", err)
+	}
+}
+
+func TestWithGitStderr(t *testing.T) {
+	_, err := exec.Command("sh", "-c", `echo "hint: ignore me" >&2; echo "remote: Repository not found." >&2; echo "fatal: repository 'https://x/y.git/' not found" >&2; echo "Please make sure you have the correct access rights" >&2; exit 128`).Output()
+	got := withGitStderr(err).Error()
+	if got != "exit status 128: remote: Repository not found.; fatal: repository 'https://x/y.git/' not found" {
+		t.Fatalf("got %q", got)
+	}
+	plain := errors.New("plain")
+	if withGitStderr(plain) != plain {
+		t.Fatal("a non-exec error should pass through")
 	}
 }
