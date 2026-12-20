@@ -4,10 +4,10 @@ package gateway
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"nimblegate/internal/gateway/notification"
@@ -88,34 +88,72 @@ func tailParse(path string, n int) []AuditRecord {
 	if n <= 0 {
 		n = 500
 	}
-	f, err := os.Open(path)
+	lines, err := tailLines(path, n)
 	if err != nil {
 		return nil
 	}
-	defer f.Close()
-
-	ring := make([]string, 0, n)
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-	for sc.Scan() {
-		line := sc.Text()
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		if n > 0 && len(ring) == n {
-			ring = ring[1:]
-		}
-		ring = append(ring, line)
-	}
-
-	recs := make([]AuditRecord, 0, len(ring))
-	for _, line := range ring {
+	recs := make([]AuditRecord, 0, len(lines))
+	for _, line := range lines {
 		var r AuditRecord
-		if json.Unmarshal([]byte(line), &r) == nil {
+		if json.Unmarshal(line, &r) == nil {
 			recs = append(recs, r)
 		}
 	}
 	return recs
+}
+
+// tailLines returns the last n non-blank lines of a file, reading backwards
+// from its end: the feed polls every few seconds, and reading whole audit
+// logs on each poll cost minutes of CPU an hour on a gateway with many repos.
+func tailLines(path string, n int) ([][]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	const chunk = 64 * 1024
+	var (
+		buf  []byte
+		pos  = fi.Size()
+		read = make([]byte, chunk)
+		out  [][]byte
+	)
+	for {
+		if pos > 0 {
+			sz := int64(chunk)
+			if pos < sz {
+				sz = pos
+			}
+			pos -= sz
+			if _, err := f.ReadAt(read[:sz], pos); err != nil {
+				return nil, err
+			}
+			buf = append(append([]byte{}, read[:sz]...), buf...)
+		}
+		parts := bytes.Split(buf, []byte("\n"))
+		// Before the start of the file is reached, the first part may be cut
+		// mid-line by the chunk boundary: only whole lines count.
+		if pos > 0 {
+			parts = parts[1:]
+		}
+		out = out[:0]
+		for _, l := range parts {
+			if len(bytes.TrimSpace(l)) > 0 {
+				out = append(out, l)
+			}
+		}
+		if pos == 0 || len(out) >= n {
+			break
+		}
+	}
+	if len(out) > n {
+		out = out[len(out)-n:]
+	}
+	return out, nil
 }
 
 // ReadDecisionsBefore is ReadDecisions with a time cursor for backward paging.

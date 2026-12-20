@@ -1,6 +1,7 @@
 [Unit]
 Description=nimblegate gateway dashboard
-After=network.target
+Wants=network-online.target
+After=network-online.target
 
 [Service]
 # git-owned policy/repo files under /srv/gateway; switch to root only if the

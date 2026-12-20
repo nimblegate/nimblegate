@@ -257,16 +257,32 @@ func gatewayDashboard(args []string) int {
 		}
 		renderGwPage(w, load(r), policyRootNotice(*policyRoot), buildChrome("feed", repo, *policyRoot))
 	})
+	var feedCache feedRenderCache
 	mux.HandleFunc("/feed", func(w http.ResponseWriter, r *http.Request) {
-		vm := load(r)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		name := "feed"
 		if r.URL.Query().Get("before") != "" {
 			name = "olderpage"
 		}
-		if err := gwTmpl.ExecuteTemplate(w, name, vm); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+		// The live feed polls every few seconds: reuse the last render while
+		// nothing it is built from changed.
+		key := ""
+		if name == "feed" {
+			key = feedFingerprint(*policyRoot, r.URL.RawQuery)
+			if body, ok := feedCache.get(key, time.Now()); ok {
+				_, _ = w.Write(body)
+				return
+			}
 		}
+		var buf bytes.Buffer
+		if err := gwTmpl.ExecuteTemplate(&buf, name, load(r)); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if key != "" {
+			feedCache.put(key, buf.Bytes(), time.Now())
+		}
+		_, _ = w.Write(buf.Bytes())
 	})
 	mux.HandleFunc("/feed/export", feedExportHandler(*policyRoot))
 	if *allowEdits {
