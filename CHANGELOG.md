@@ -5,7 +5,16 @@ All notable changes to nimblegate will be documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.8.3] - 2026-12-22
+
+**Upgrading a bare-metal install:** copy the new
+`deploy/gateway/nimblegate-relay.service` and
+`deploy/gateway/nimblegate-dashboard.service` to `/etc/systemd/system/`, run
+`systemctl daemon-reload`, then restart both services
+(`systemctl restart nimblegate-relay nimblegate-dashboard`) after installing
+the new binary. A relay service still running the old binary does not know
+hardened mode, and the dashboard shows the option greyed out until it is
+restarted.
 
 ### Added
 
@@ -30,7 +39,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `exit status 128: remote: Repository not found.`, instead of only the exit
   status (the relay service's log and `gateway doctor`). Credentials are
   redacted.
-
 - Gateway: every `appframes:disable` marker a push adds is recorded like a
   whitelist exemption - rule, file, line, and whole-file or next-line form -
   in the feed's "suppressed" list (tagged `marker`), the audit record and the

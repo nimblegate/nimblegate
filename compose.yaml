@@ -28,7 +28,7 @@
 
 services:
   nimblegate:
-    image: ghcr.io/nimblegate/nimblegate:0.8.1
+    image: ghcr.io/nimblegate/nimblegate:0.8.3
     container_name: nimblegate
     restart: unless-stopped
     ports:
