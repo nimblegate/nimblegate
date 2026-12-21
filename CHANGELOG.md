@@ -40,6 +40,16 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- The dashboard no longer uses minutes of CPU an hour while a Feed page is
+  open: the feed polls every 5 seconds, and each poll read every repo's whole
+  audit log. It now reads only the end of each log, and reuses the last
+  result while nothing changed (at most 60 seconds). On a small gateway this
+  slowed pushes while a browser tab stayed open.
+- The dashboard service unit also starts after the network is up, so it no
+  longer fails once at boot with `bind: cannot assign requested address`
+  when `--addr` names the gateway's own IP. Existing installs: copy the new
+  `deploy/gateway/nimblegate-dashboard.service` and run
+  `systemctl daemon-reload`.
 - A push adding a line over 1 MiB (a minified bundle, for example) no longer
   hangs: the disable-marker scan stopped reading at the long line and then
   waited on `git diff` forever. Only the start of such a line is checked now (a
