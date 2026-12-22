@@ -1030,3 +1030,10 @@ a.gw-tile:hover{border-color:var(--gw-line-strong);text-decoration:none}
 .gw-content .gw-archived .gw-arch-row form{margin:0}
 @media(max-width:1000px){.gw-repocard-row{grid-template-columns:1fr}}
 .gw-content .gw-dropdown>summary::before{content:none}
+
+/* Events. */
+.gw-content select.gw-input.gw-ev-repo{width:180px}
+.gw-content label.gw-ev-show{font-size:var(--gw-fs-sm);color:var(--gw-text-muted)}
+.gw-content label.gw-ev-show select.gw-input{width:80px}
+.gw-content input.gw-input.gw-ev-q{width:220px}
+.gw-content table.gw-evtable td>time{white-space:nowrap}

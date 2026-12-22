@@ -258,37 +258,33 @@ func formatEventPayload(name string, payload map[string]any) string {
 
 var eventsTmpl = func() *template.Template {
 	t := template.New("events").Funcs(template.FuncMap{"icon": gwicons.HTML})
-	template.Must(t.New("content").Parse(`<section>
-<h2 class="gw-pagehead">Events</h2>
-<p class="gw-pagedesc">Structured mutation log: every dashboard write (repo registrations, policy changes, key + credential rotations) since the gateway last started fresh. {{if .Truncated}}Showing <b>{{len .Events}}</b> of {{.Total}}.{{else}}<b>{{len .Events}}</b> total.{{end}}</p>
-<div class="frame">
-{{if .Notice}}<div class="warn">{{icon "warn"}} {{.Notice}}</div>{{end}}
-<form class="gw-filters" method="get" action="/events">
-  <select name="repo" data-events-repo onchange="this.form.submit()">
+	template.Must(t.New("content").Parse(`<div class="gw-ov-head"><h1>Events</h1><span class="gw-muted">{{.Total}} recorded</span></div>
+<p class="gw-ov-note">Every dashboard write (repo registrations, policy changes, key and credential rotations) since the gateway last started fresh.{{if .Truncated}} Showing <b>{{len .Events}}</b> of {{.Total}}.{{end}}</p>
+{{if .Notice}}<div class="gw-callout gw-callout-warn gw-ov-gap">{{icon "warn"}}<div class="gw-grow">{{.Notice}}</div></div>{{end}}
+<form class="gw-filterbar" method="get" action="/events">
+  <select class="gw-input gw-ev-repo" name="repo" data-events-repo onchange="this.form.submit()" aria-label="repo">
     <option value="">all repos</option>
     {{$cur := .Repo}}{{range .Repos}}<option value="{{.}}"{{if eq . $cur}} selected{{end}}>{{.}}</option>{{end}}
   </select>
-  <label class="sub">show <select name="limit" data-events-limit onchange="this.form.submit()">{{$lcur := .Limit}}{{range .LimitOpts}}<option value="{{.}}"{{if eq . $lcur}} selected{{end}}>{{if eq . 0}}all{{else}}{{.}}{{end}}</option>{{end}}</select></label>
-  <input type="search" id="events-search" class="gw-searchbox" placeholder="filter events…" aria-label="filter events">
-  <span id="events-count" class="sub"></span>
-  <span class="gw-statusfilter"><span class="sub">group:</span><span class="gw-sevchips">
-    <button type="button" class="gw-evchip fnd INFO" data-evgroup="lifecycle" aria-pressed="true">lifecycle</button>
-    <button type="button" class="gw-evchip fnd INFO" data-evgroup="scan" aria-pressed="true">scan</button>
-    <button type="button" class="gw-evchip fnd INFO" data-evgroup="tuning" aria-pressed="true">tuning</button>
-    <button type="button" class="gw-evchip fnd INFO" data-evgroup="whitelist" aria-pressed="true">whitelist</button>
-    <button type="button" class="gw-evchip fnd" data-evgroup="other" aria-pressed="true">other</button>
-  </span></span>
+  <label class="gw-ev-show">show <select class="gw-input" name="limit" data-events-limit onchange="this.form.submit()">{{$lcur := .Limit}}{{range .LimitOpts}}<option value="{{.}}"{{if eq . $lcur}} selected{{end}}>{{if eq . 0}}all{{else}}{{.}}{{end}}</option>{{end}}</select></label>
+  <input type="search" id="events-search" class="gw-input gw-ev-q" placeholder="Filter events" aria-label="filter events">
+  <span class="gw-sevchips">
+    <button type="button" class="gw-chip gw-evchip" data-evgroup="lifecycle" aria-pressed="true">lifecycle</button>
+    <button type="button" class="gw-chip gw-evchip" data-evgroup="scan" aria-pressed="true">scan</button>
+    <button type="button" class="gw-chip gw-evchip" data-evgroup="tuning" aria-pressed="true">tuning</button>
+    <button type="button" class="gw-chip gw-evchip" data-evgroup="whitelist" aria-pressed="true">whitelist</button>
+    <button type="button" class="gw-chip gw-evchip" data-evgroup="other" aria-pressed="true">other</button>
+  </span>
+  <span id="events-count" class="gw-faint"></span>
 </form>
 {{if .Events}}
-<table class="fr" id="events-list">
-<thead><tr><td class="k">time</td><td class="k">event</td><td class="k">repo</td><td class="k">details</td></tr></thead>
+<div class="gw-panel"><table class="gw-table gw-evtable" id="events-list">
+<thead><tr><th>Time</th><th>Event</th><th>Repo</th><th>Details</th></tr></thead>
 <tbody>
-{{range .Events}}<tr data-evgroup="{{.Group}}" data-repo="{{.Event.Repo}}"><td class="loc"><time class="gw-ts gw-tc-{{.Hour}}" datetime="{{.TimeAttr}}">{{.TimeStr}}</time></td><td class="k">{{.Event.Event}}</td><td class="k">{{.Event.Repo}}</td><td>{{if .RawJSON}}<details class="gw-event-details"><summary>{{if .Summary}}{{.Summary}}{{else}}<span class="sub">(raw)</span>{{end}}</summary><pre class="gw-event-raw">{{.RawJSON}}</pre></details>{{end}}</td></tr>
+{{range .Events}}<tr data-evgroup="{{.Group}}" data-repo="{{.Event.Repo}}"><td><time class="gw-ts gw-tc-{{.Hour}}" datetime="{{.TimeAttr}}">{{.TimeStr}}</time></td><td><span class="gw-tag">{{.Event.Event}}</span></td><td class="gw-name">{{.Event.Repo}}</td><td>{{if .RawJSON}}<details class="gw-event-details"><summary>{{if .Summary}}{{.Summary}}{{else}}<span class="gw-faint">raw</span>{{end}}</summary><pre class="gw-event-raw">{{.RawJSON}}</pre></details>{{end}}</td></tr>
 {{end}}</tbody>
-</table>
-{{else}}<div class="sub">No events recorded yet.</div>{{end}}
-</div>
-</section>`))
+</table></div>
+{{else}}<div class="gw-empty">No events recorded yet.</div>{{end}}`))
 	return t
 }()
 
@@ -299,7 +295,7 @@ func renderEventsPage(w http.ResponseWriter, data eventsPageData, chrome chromeD
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	renderGwShell(w, gwLayout{Title: "events: gateway", Chrome: chrome, Content: template.HTML(buf.String())})
+	renderGwShell(w, gwLayout{Title: "Events", V2: true, Chrome: chrome, Content: template.HTML(buf.String())})
 }
 
 // serveGatewayEvents reads <policy-root>/_events.jsonl, presents newest-first.
