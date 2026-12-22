@@ -147,6 +147,27 @@ func PushTimes(d *DB, q StatsQuery) ([]PushTime, error) {
 	return out, rows.Err()
 }
 
+// FrameCounts returns how many findings each frame produced on the decisions
+// matching q, any severity.
+func FrameCounts(d *DB, q StatsQuery) (map[string]int, error) {
+	where, args := whereClause(q, "d.")
+	rows, err := d.sql.Query(`SELECT f.frame_id, COUNT(*) FROM findings f JOIN decisions d ON d.id = f.decision_id`+where+` GROUP BY f.frame_id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var id string
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
+}
+
 // PreventedStat is one frame's blocking-severity (BLOCK/ERROR) finding counts,
 // split by whether the parent push was rejected (actually prevented) or
 // accepted (modeled would-have - only arises in observe mode, where a blocking

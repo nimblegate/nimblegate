@@ -131,6 +131,40 @@
     });
   }
 
+  // Policy frames table: text filter + "enabled only"; a group or sub-heading
+  // hides when none of its rows are shown. A toggle updates its row's data-on.
+  function gwPolicyFrameFilter() {
+    var table = document.getElementById('policy-frames');
+    if (!table) return;
+    var box = document.getElementById('policy-frame-search');
+    var q = (box ? box.value : '').trim().toLowerCase();
+    var onOnly = !!(document.getElementById('policy-frame-on') || {}).checked;
+    var grp = null, sub = null, grpN = 0, subN = 0;
+    function close() {
+      if (sub) sub.style.display = subN ? '' : 'none';
+      if (grp) grp.style.display = grpN ? '' : 'none';
+    }
+    Array.prototype.forEach.call(table.tBodies[0].rows, function (tr) {
+      if (tr.classList.contains('gw-ft-grp')) { if (sub) sub.style.display = subN ? '' : 'none'; sub = null; subN = 0; if (grp) grp.style.display = grpN ? '' : 'none'; grp = tr; grpN = 0; return; }
+      if (tr.classList.contains('gw-ft-sub')) { if (sub) sub.style.display = subN ? '' : 'none'; sub = tr; subN = 0; return; }
+      var show = (!onOnly || tr.getAttribute('data-on') === '1') && (q === '' || tr.textContent.toLowerCase().indexOf(q) !== -1);
+      tr.style.display = show ? '' : 'none';
+      if (show) { grpN++; subN++; }
+    });
+    close();
+  }
+  ['policy-frame-search', 'policy-frame-on'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.addEventListener('input', gwPolicyFrameFilter);
+    if (el) el.addEventListener('change', gwPolicyFrameFilter);
+  });
+  document.body.addEventListener('change', function (e) {
+    var cb = e.target;
+    if (!cb.classList || !cb.classList.contains('gw-toggle')) return;
+    var tr = cb.closest('tr.gw-ft-row');
+    if (tr) tr.setAttribute('data-on', cb.checked ? '1' : '0');
+  });
+
   // Popovers open under the button that was clicked: name it the anchor (one
   // popover is open at a time, so one name is enough).
   var gwAnchor = null;

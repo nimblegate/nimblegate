@@ -149,3 +149,30 @@ func TestPushTimes(t *testing.T) {
 		t.Errorf("since 200: got %d, want 2", len(since))
 	}
 }
+
+func TestFrameCounts(t *testing.T) {
+	db := seed(t)
+	defer db.Close()
+	all, err := FrameCounts(db, StatsQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	total := 0
+	for _, n := range all {
+		total += n
+	}
+	if total != 4 {
+		t.Errorf("seed has 4 findings, counted %d: %v", total, all)
+	}
+	one, err := FrameCounts(db, StatsQuery{Repo: "repoB"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	total = 0
+	for _, n := range one {
+		total += n
+	}
+	if total != 1 {
+		t.Errorf("repoB has 1 finding, counted %d: %v", total, one)
+	}
+}

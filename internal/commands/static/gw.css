@@ -877,3 +877,25 @@ a.gw-tile:hover{border-color:var(--gw-line-strong);text-decoration:none}
 .gw-kit-actions{display:flex;align-items:center;gap:var(--gw-sp-2);flex-wrap:wrap;margin-top:2px;min-height:24px}
 .gw-kit-actions form{margin:0}
 #gw-userkit-formslot:not(:empty){margin-top:var(--gw-sp-3)}
+
+/* Policy: frames table. */
+.gw-content input.gw-ft-q{width:220px}
+.gw-content table.gw-ftable td{padding-top:6px;padding-bottom:6px}
+.gw-content table.gw-ftable code{font-size:var(--gw-fs-xs);color:var(--gw-text-soft)}
+.gw-content table.gw-ftable .gw-ft-tog{width:44px}
+.gw-ft-desc{color:var(--gw-text-muted);font-size:var(--gw-fs-sm)}
+.gw-content table.gw-ftable tr.gw-ft-grp td{background:var(--gw-surface-raised);padding:0}
+.gw-content table.gw-ftable tr.gw-ft-grp:hover td{background:var(--gw-surface-raised)}
+.gw-ft-grphead{display:flex;align-items:center;gap:var(--gw-sp-2);min-height:34px;padding:0 var(--gw-sp-3);font-size:var(--gw-fs-md)}
+.gw-ft-grphead .gw-faint{font-size:var(--gw-fs-xs)}
+.gw-content table.gw-ftable tr.gw-ft-sub td{font:600 var(--gw-fs-xs)/1 var(--gw-sans);text-transform:uppercase;letter-spacing:.05em;color:var(--gw-text-fainter);padding-top:10px;padding-bottom:4px}
+.gw-content table.gw-ftable tr.gw-ft-sub:hover td{background:none}
+/* Toggle switch on a plain checkbox. */
+.gw-content input.gw-toggle{appearance:none;-webkit-appearance:none;width:30px;height:16px;margin:0;border-radius:999px;background:var(--gw-line-strong);border:0;position:relative;cursor:pointer;vertical-align:middle;transition:background .12s}
+/* Resets the older checkbox tick (border, rotate) that would otherwise apply. */
+.gw-content input.gw-toggle::after,.gw-content input.gw-toggle:checked::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border:0;border-radius:50%;transform:none;background:var(--gw-text-soft);transition:left .12s}
+.gw-content input.gw-toggle:hover{border:0;filter:brightness(1.15)}
+.gw-content input.gw-toggle:checked{background:var(--gw-submit-bg)}
+.gw-content input.gw-toggle:checked::after{left:16px;background:#fff}
+.gw-content input.gw-toggle:disabled{opacity:.5;cursor:not-allowed}
+.gw-content input.gw-toggle:focus-visible{outline:2px solid var(--gw-accent);outline-offset:2px}

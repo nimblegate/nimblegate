@@ -29,6 +29,7 @@ import (
 	"nimblegate/internal/engine"
 	"nimblegate/internal/frames"
 	"nimblegate/internal/gateway"
+	"nimblegate/internal/gateway/analytics"
 	"nimblegate/internal/gateway/roi"
 	"nimblegate/internal/gwicons"
 	"nimblegate/internal/kits"
@@ -65,6 +66,7 @@ type policyVM struct {
 	Categories   []policyCategory
 	BuiltinKits  []policyKitInfo // for the Quick-start row
 	NewKitFrames []kitNewFrames  // applied kits that gained frames since this repo applied them
+	Hits         map[string]int  // findings per frame on this repo, last 30 days; nil = not loaded
 }
 
 type policyCategory struct {
@@ -85,6 +87,7 @@ type policyFrameRef struct {
 	Enabled  bool
 	Severity string
 	Tier     int
+	Summary  string // first line of the frame's body: what it catches
 }
 
 type policyUserKit struct {
@@ -193,6 +196,7 @@ func buildPolicyView(policyRoot, repo string, enabled []string) policyVM {
 			Enabled:  enabledSet[f.ID()],
 			Severity: string(f.Frontmatter.Severity),
 			Tier:     f.Frontmatter.EffectiveTier(),
+			Summary:  firstLineOfBody(f.Body),
 		}
 		cl := classifyFrameAxis(f)
 		switch cl.Axis {
@@ -819,6 +823,9 @@ func renderPolicyPage(w io.Writer, vm policyVM, opts policyPageOpts) error {
 				return err
 			}
 		default: // "frames"
+			if opts.PolicyRoot != "" {
+				vm.Hits = policyFrameHits(opts.PolicyRoot, vm.Repo, time.Now())
+			}
 			if err := renderFrameSelection(w, vm); err != nil {
 				return err
 			}
@@ -842,7 +849,7 @@ func policyTabStrip(activeTab, repo string, frames, whitelisted int, allowEdits 
 	}
 	q := "?repo=" + url.QueryEscape(repo)
 	out := `<nav class="gw-tabs gw-policy-tabs">
-<a href="/policy` + q + `"` + cls("frames") + `>Frames <span class="gw-faint">` + strconv.Itoa(frames) + `</span></a>
+<a href="/policy` + q + `"` + cls("frames") + `>Frames <span class="gw-faint" id="gw-tabn-frames">` + strconv.Itoa(frames) + `</span></a>
 <a href="/policy` + q + `&amp;tab=linters"` + cls("linters") + `>Custom linters</a>
 <a href="/policy` + q + `&amp;tab=whitelist"` + cls("whitelist") + `>Whitelist <span class="gw-faint">` + strconv.Itoa(whitelisted) + `</span></a>`
 	if allowEdits {
@@ -851,32 +858,6 @@ func policyTabStrip(activeTab, repo string, frames, whitelisted int, allowEdits 
 	}
 	return out + `
 </nav>`
-}
-
-// renderAppliedGroupsRow emits the "Currently applied groups:" row with stable
-// ID for OOB swap targeting. Returns the total which the caller uses for the
-// total-line (== unique enabled count).
-func renderAppliedGroupsRow(w io.Writer, vm policyVM) int {
-	fmt.Fprint(w, `<div id="gw-policy-groups-row" class="gw-policy-applied">Currently applied groups:`)
-	n := computeAppliedGroupPills(w, vm)
-	if n == 0 {
-		fmt.Fprint(w, ` <span class="sub">none</span>`)
-	}
-	fmt.Fprint(w, `</div>`)
-	return n
-}
-
-// renderTotalLine emits the wrapper div with id="gw-policy-total-row".
-// The ID makes it OOB-swappable by toggleFrame.
-func renderTotalLine(w io.Writer, total int) {
-	switch {
-	case total == 0:
-		fmt.Fprint(w, `<div id="gw-policy-total-row" class="gw-policy-total"></div>`)
-	case total == 1:
-		fmt.Fprint(w, `<div id="gw-policy-total-row" class="gw-policy-total">1 frame enabled</div>`)
-	default:
-		fmt.Fprintf(w, `<div id="gw-policy-total-row" class="gw-policy-total">%d frames enabled</div>`, total)
-	}
 }
 
 // renderFrameSelection writes the kit chips rows, quick-start row, and browse tree.
@@ -896,104 +877,145 @@ func renderFrameSelection(w io.Writer, vm policyVM) error {
 	fmt.Fprint(w, `
     <div id="gw-userkit-formslot"></div>
     `)
-	total := renderAppliedGroupsRow(w, vm)
-	// Total frame count on its own line below quick-start: groups row sum == unique enabled count.
-	renderTotalLine(w, total)
 	fmt.Fprint(w, `
   </div>`)
+	renderFramesTable(w, vm)
 	fmt.Fprint(w, `
-  <div class="gw-policy-browse">`)
-
-	// Custom user kits FIRST so freshly-created kits are immediately visible
-	// at the top of the browse area, not buried below the 9 stdlib categories.
-	// Wrapped under a "Custom Kits" subhead so the two domains (operator-
-	// authored kits vs stdlib categories) are visually distinct.
-	if len(vm.UserKits) > 0 {
-		fmt.Fprint(w, `
-    <h3 class="gw-browse-section-head">Custom Kits</h3>`)
-	}
-	for _, uk := range vm.UserKits {
-		confirmMsg := "Delete the custom kit '" + uk.Name + "' and remove its frames from this repo's gating policy?"
-		fmt.Fprintf(w, `
-    <details class="gw-cat gw-user-cat">
-      <summary>
-        <span>%s <span class="sub">(custom kit)</span></span>
-        <button type="button" class="gw-userkit-delete" hx-post="/policy/userkits/clear" hx-vals='{"name":%q,"repo":%q}' hx-confirm="%s" onclick="event.stopPropagation()">Delete</button>
-      </summary>
-      <ul class="gw-frames">`, htmlEsc(uk.Name), uk.Name, vm.Repo, htmlEsc(confirmMsg))
-		for _, fr := range uk.Frames {
-			checked := ""
-			if fr.Enabled {
-				checked = " checked"
-			}
-			fmt.Fprintf(w, `
-        <li>
-          <label>
-            <input type="checkbox" name="enabled"%s
-              hx-post="/policy/frames/toggle"
-              hx-swap="none"
-              hx-vals='{"id":%q,"repo":%q}'>
-            <code>%s</code>
-          </label>
-        </li>`, checked, fr.ID, vm.Repo, htmlEsc(fr.ID))
-		}
-		fmt.Fprint(w, `
-      </ul>
-    </details>`)
-	}
-
-	if len(vm.Categories) > 0 {
-		fmt.Fprint(w, `
-    <h3 class="gw-browse-section-head">System Default Groups</h3>`)
-	}
-	var renderSub func(sub policySubcategory)
-	renderSub = func(sub policySubcategory) {
-		fmt.Fprintf(w, `
-      <details class="gw-sub">
-        <summary>%s</summary>
-        <ul class="gw-frames">`, htmlEsc(sub.Display))
-		for _, fr := range sub.Frames {
-			checked := ""
-			if fr.Enabled {
-				checked = " checked"
-			}
-			fmt.Fprintf(w, `
-          <li id=%q>
-            <label>
-              <input type="checkbox" name="enabled"%s
-                hx-post="/policy/frames/toggle"
-                hx-swap="none"
-                hx-vals='{"id":%q,"repo":%q}'>
-              <code>%s</code>
-              <span class="gw-fr-sev gw-sev-%s">%s</span>
-            </label>
-          </li>`,
-				"fr-"+frameDOMID(fr.ID), checked, fr.ID, vm.Repo,
-				htmlEsc(fr.ID), strings.ToLower(fr.Severity), fr.Severity)
-		}
-		fmt.Fprint(w, `
-        </ul>`)
-		for _, child := range sub.Children {
-			renderSub(child)
-		}
-		fmt.Fprint(w, `
-      </details>`)
-	}
-	for _, c := range vm.Categories {
-		fmt.Fprintf(w, `
-    <details class="gw-cat">
-      <summary>%s</summary>`, htmlEsc(c.Display))
-		for _, sub := range c.Subcategories {
-			renderSub(sub)
-		}
-		fmt.Fprint(w, `
-    </details>`)
-	}
-
-	fmt.Fprint(w, `
-  </div>
 </section>`)
 	return nil
+}
+
+// policyFrameHits is findings per frame for the repo over the last 30 days,
+// from the analytics DB (caught up first, as the Stats page does).
+func policyFrameHits(policyRoot, repo string, now time.Time) map[string]int {
+	db, err := analytics.Open(analyticsDBPath(policyRoot))
+	if err != nil {
+		return nil
+	}
+	defer db.Close()
+	_, _ = analytics.Ingest(db, policyRoot)
+	hits, err := analytics.FrameCounts(db, analytics.StatsQuery{Repo: repo, Since: now.AddDate(0, 0, -30)})
+	if err != nil {
+		return nil
+	}
+	return hits
+}
+
+// policyGroupCount is how many of a category's frames are on, and how many
+// it has.
+func policyGroupCount(c policyCategory, enabled map[string]bool) (on, total int) {
+	var walk func(sub policySubcategory)
+	walk = func(sub policySubcategory) {
+		for _, fr := range sub.Frames {
+			total++
+			if enabled[fr.ID] {
+				on++
+			}
+		}
+		for _, ch := range sub.Children {
+			walk(ch)
+		}
+	}
+	for _, sub := range c.Subcategories {
+		walk(sub)
+	}
+	return on, total
+}
+
+func policyGroupCountSpan(w io.Writer, id string, on, total int, oob bool) {
+	attr := ""
+	if oob {
+		attr = ` hx-swap-oob="outerHTML"`
+	}
+	fmt.Fprintf(w, `<span class="gw-faint" id="gw-grpn-%s"%s>%d of %d on</span>`, htmlEsc(id), attr, on, total)
+}
+
+// renderFramesTable writes every frame as one table, grouped by category
+// (custom kits first): toggle, id, what it catches, severity, 30-day hits.
+// The rows keep the toggle's hx-post; a toggle swaps the group counts and the
+// tab count out of band.
+func renderFramesTable(w io.Writer, vm policyVM) {
+	enabled := map[string]bool{}
+	for _, id := range vm.Enabled {
+		enabled[id] = true
+	}
+	const readOnly = ` disabled title="read-only dashboard: start it with --allow-edits to change policy"`
+	row := func(fr policyFrameRef, domID bool) {
+		on, checked, dis := "0", "", ""
+		if fr.Enabled {
+			on, checked = "1", " checked"
+		}
+		if vm.ReadOnly {
+			dis = readOnly
+		}
+		id := ""
+		if domID {
+			id = fmt.Sprintf(` id="fr-%s"`, frameDOMID(fr.ID))
+		}
+		hits := `<span class="gw-faint">-</span>`
+		if n := vm.Hits[fr.ID]; n > 0 {
+			hits = strconv.Itoa(n)
+		}
+		sevCls := map[string]string{"BLOCK": "gw-pill-block", "ERROR": "gw-pill-block", "WARN": "gw-pill-warn", "INFO": "gw-pill-info"}[fr.Severity]
+		fmt.Fprintf(w, `
+<tr class="gw-ft-row" data-on="%s"%s><td class="gw-ft-tog"><input type="checkbox" class="gw-toggle" name="enabled"%s%s hx-post="/policy/frames/toggle" hx-swap="none" hx-vals='{"id":%q,"repo":%q}' aria-label="enable %s"></td><td><code>%s</code></td><td class="gw-ft-desc">%s</td><td><span class="gw-pill gw-pill-plain %s">%s</span></td><td class="gw-num">%s</td></tr>`,
+			on, id, checked, dis, fr.ID, vm.Repo, htmlEsc(fr.ID), htmlEsc(fr.ID), htmlEsc(fr.Summary), sevCls, htmlEsc(fr.Severity), hits)
+	}
+	fmt.Fprint(w, `
+<div class="gw-sec-head"><h2>Frames</h2><span class="gw-spacer"></span><input type="search" class="gw-input gw-ft-q" id="policy-frame-search" placeholder="Filter frames" aria-label="filter frames"><label class="gw-check"><input type="checkbox" id="policy-frame-on"> enabled only</label></div>
+<div class="gw-panel"><table class="gw-table gw-ftable" id="policy-frames"><thead><tr><th class="gw-ft-tog"></th><th>Frame</th><th>What it catches</th><th>Severity</th><th class="gw-num">30 days</th></tr></thead><tbody>`)
+	for _, uk := range vm.UserKits {
+		on := 0
+		for _, fr := range uk.Frames {
+			if enabled[fr.ID] {
+				on++
+			}
+		}
+		del := ""
+		if !vm.ReadOnly {
+			confirmMsg := "Delete the custom kit '" + uk.Name + "' and remove its frames from this repo's gating policy?"
+			del = fmt.Sprintf(`<button type="button" class="gw-btn gw-btn-sm gw-btn-ghost gw-userkit-delete" hx-post="/policy/userkits/clear" hx-vals='{"name":%q,"repo":%q}' hx-confirm="%s">Delete kit</button>`, uk.Name, vm.Repo, htmlEsc(confirmMsg))
+		}
+		fmt.Fprintf(w, `
+<tr class="gw-ft-grp"><td colspan="5"><div class="gw-ft-grphead"><b>%s</b><span class="gw-tag">custom kit</span><span class="gw-faint">%d of %d on</span><span class="gw-spacer"></span>%s</div></td></tr>`, htmlEsc(uk.Name), on, len(uk.Frames), del)
+		for _, fr := range uk.Frames {
+			row(fr, false)
+		}
+	}
+	for _, c := range vm.Categories {
+		on, total := policyGroupCount(c, enabled)
+		fmt.Fprintf(w, `
+<tr class="gw-ft-grp"><td colspan="5"><div class="gw-ft-grphead"><b>%s</b>`, htmlEsc(c.Display))
+		policyGroupCountSpan(w, c.ID, on, total, false)
+		fmt.Fprint(w, `<span class="gw-spacer"></span>`)
+		if on > 0 && !vm.ReadOnly {
+			fmt.Fprintf(w, `<button type="button" class="gw-btn gw-btn-sm gw-btn-ghost" data-applied-category=%q hx-post="/policy/category/clear" hx-vals='{"category":%q,"repo":%q}' aria-label="Clear %s">Turn all off</button>`, c.ID, c.ID, vm.Repo, htmlEsc(c.Display))
+		}
+		fmt.Fprint(w, `</div></td></tr>`)
+		var walk func(path string, sub policySubcategory)
+		walk = func(path string, sub policySubcategory) {
+			label := sub.Display
+			if path != "" {
+				label = path + " / " + sub.Display
+			}
+			if len(sub.Frames) > 0 {
+				fmt.Fprintf(w, `
+<tr class="gw-ft-sub"><td></td><td colspan="4">%s</td></tr>`, htmlEsc(label))
+				for _, fr := range sub.Frames {
+					row(fr, true)
+				}
+			}
+			for _, ch := range sub.Children {
+				walk(label, ch)
+			}
+		}
+		for _, sub := range c.Subcategories {
+			walk("", sub)
+		}
+	}
+	fmt.Fprint(w, `
+</tbody></table></div>
+<p class="gw-ov-note gw-ov-gap">Ticking a frame shows its effect in "Next push" at the top before the next real push. The 30-day column counts this repo's findings per frame.</p>`)
 }
 
 // renderKitCards writes every kit as a card: how many of its frames are on
@@ -1074,51 +1096,6 @@ func renderKitCards(w io.Writer, vm policyVM, oob bool) {
 		card(uk.Name, "custom kit", on, len(uk.Frames), act, " gw-kit-custom"+map[bool]string{true: " gw-kit-on", false: ""}[on > 0])
 	}
 	fmt.Fprint(w, `</div>`)
-}
-
-// computeAppliedGroupPills emits one pill per category that has at least one
-// enabled frame - counting ALL enabled frames in that category regardless of
-// kit membership. Returns the sum of pill counts == unique enabled frame
-// count (every frame has exactly one primary category). Platform/Framework
-// cross-listings are skipped (they duplicate frames already counted under
-// the frame's primary category).
-func computeAppliedGroupPills(w io.Writer, vm policyVM) int {
-	enabledSet := map[string]bool{}
-	for _, id := range vm.Enabled {
-		enabledSet[id] = true
-	}
-	total := 0
-	var countEnabled func(sub policySubcategory) int
-	countEnabled = func(sub policySubcategory) int {
-		n := 0
-		for _, fr := range sub.Frames {
-			if enabledSet[fr.ID] {
-				n++
-			}
-		}
-		for _, child := range sub.Children {
-			n += countEnabled(child)
-		}
-		return n
-	}
-	for _, c := range vm.Categories {
-		// v2 single-axis placement: count all axes including platform and
-		// framework. The legacy v1 skip here would silently drop platform
-		// enabled-frame counts from the per-axis pill.
-		n := 0
-		for _, sub := range c.Subcategories {
-			n += countEnabled(sub)
-		}
-		if n > 0 {
-			fmt.Fprintf(w, `
-      <span class="gw-kit-chip gw-cat-pill" data-applied-category=%q>
-        %s <span class="gw-kit-count">%d</span>
-        <button class="gw-kit-clear" hx-post="/policy/category/clear" hx-vals='{"category":%q,"repo":%q}' aria-label="Clear %s">×</button>
-      </span>`, c.ID, htmlEsc(c.Display), n, c.ID, vm.Repo, htmlEsc(c.Display))
-			total += n
-		}
-	}
-	return total
 }
 
 // renderPolicyHTTP is the HTTP entry point: renders content into a buffer, then
@@ -1284,23 +1261,16 @@ func (h policyHandlers) toggleFrame(w http.ResponseWriter, r *http.Request) {
 	// OOB 1: kit cards
 	renderKitCards(w, vm, true)
 
-	// OOB 2: groups row
-	fmt.Fprint(w, `<div id="gw-policy-groups-row" hx-swap-oob="outerHTML" class="gw-policy-applied">Currently applied groups:`)
-	gn := computeAppliedGroupPills(w, vm)
-	if gn == 0 {
-		fmt.Fprint(w, ` <span class="sub">none</span>`)
+	// OOB 2: each group's "n of m on" and the Frames tab count.
+	enabledSet := map[string]bool{}
+	for _, id := range vm.Enabled {
+		enabledSet[id] = true
 	}
-	fmt.Fprint(w, `</div>`)
-
-	// OOB 3: total (groups row sum == unique enabled count)
-	fmt.Fprint(w, `<div id="gw-policy-total-row" hx-swap-oob="outerHTML" class="gw-policy-total">`)
-	switch {
-	case gn == 1:
-		fmt.Fprint(w, `1 frame enabled`)
-	case gn > 1:
-		fmt.Fprintf(w, `%d frames enabled`, gn)
+	for _, c := range vm.Categories {
+		on, total := policyGroupCount(c, enabledSet)
+		policyGroupCountSpan(w, c.ID, on, total, true)
 	}
-	fmt.Fprint(w, `</div>`)
+	fmt.Fprintf(w, `<span class="gw-faint" id="gw-tabn-frames" hx-swap-oob="outerHTML">%d</span>`, len(vm.Enabled))
 
 	// OOB 4: the next-push preview, so a tick shows its effect at once.
 	if h.reposRoot != "" {

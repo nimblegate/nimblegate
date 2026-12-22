@@ -499,8 +499,10 @@ func TestRenderPolicyPage_HasGroupsRow(t *testing.T) {
 	}
 	html := buf.String()
 	for _, want := range []string{
-		`id="gw-policy-groups-row"`,
+		`<tr class="gw-ft-grp">`,
+		`id="gw-grpn-`,
 		`data-applied-category=`,
+		`hx-post="/policy/category/clear"`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("missing %q in rendered HTML", want)
@@ -1074,11 +1076,11 @@ func TestToggleFrame_EmitsOOBSwap(t *testing.T) {
 	if !strings.Contains(resp, `id="gw-policy-kits" hx-swap-oob="outerHTML"`) {
 		t.Error("toggleFrame response must swap the kit cards out of band")
 	}
-	if !strings.Contains(resp, `id="gw-policy-groups-row"`) {
-		t.Error("toggleFrame response must contain div with id=\"gw-policy-groups-row\"")
+	if !strings.Contains(resp, `hx-swap-oob="outerHTML">`) || !strings.Contains(resp, `id="gw-grpn-`) {
+		t.Error("toggleFrame response must swap each group's count out of band")
 	}
-	if !strings.Contains(resp, `id="gw-policy-total-row"`) {
-		t.Error("toggleFrame response must contain div with id=\"gw-policy-total-row\"")
+	if !strings.Contains(resp, `id="gw-tabn-frames" hx-swap-oob="outerHTML"`) {
+		t.Error("toggleFrame response must swap the Frames tab count out of band")
 	}
 }
 
@@ -1221,7 +1223,7 @@ func TestPolicyPage_contextBar(t *testing.T) {
 	for _, want := range []string{
 		`<div class="gw-ctxbar"><span class="gw-ctxbar-lbl">Repo</span><select class="gw-input gw-ctxbar-repo" name="repo"`,
 		`<nav class="gw-tabs gw-policy-tabs">`,
-		`>Frames <span class="gw-faint">`,
+		`>Frames <span class="gw-faint" id="gw-tabn-frames">`,
 		`&amp;tab=estimates"`,
 	} {
 		if !strings.Contains(body, want) {
