@@ -56,38 +56,29 @@ var reportRowOpts = []int{25, 50, 100, 250, reportMaxRows}
 // service enforces (clamp() caps MaxLimit here too).
 const reportMaxRows = 500
 
-var reportsTmpl = template.Must(template.New("reports").Parse(`<section class="frame">
-  <h2 class="gw-section-head">Reports</h2>
-  <p class="sub">One-click reports from the gate's own data: no agent or token needed. Pick a repo and window, then run a report.</p>
-  <div class="report-controls">
-    <label>Repo
-      <select name="repo">
-        <option value="">all repos</option>
-        {{$r := .Repo}}{{range .Repos}}<option value="{{.}}"{{if eq . $r}} selected{{end}}>{{.}}</option>{{end}}
-      </select>
-    </label>
-    <label>Window
-      <select name="window">
-        {{$w := .Window}}{{range .Windows}}<option value="{{.Value}}"{{if eq .Value $w}} selected{{end}}>{{.Label}}</option>{{end}}
-      </select>
-    </label>
-    <label>Rows
-      <select name="rows">
-        {{$rw := .Rows}}{{range .RowOpts}}<option value="{{.}}"{{if eq (printf "%d" .) $rw}} selected{{end}}>{{.}}</option>{{end}}
-      </select>
-    </label>
-  </div>
-  <div class="report-buttons">
-    {{range .Buttons}}<button type="button" hx-get="/reports/run?report={{.Key}}" hx-include="[name='repo'],[name='window'],[name='rows']" hx-target="#report-out" hx-indicator="#report-spin">{{.Label}}</button>{{end}}
-  </div>
-  <div class="report-search">
-    <input type="search" id="report-filter" class="gw-searchbox" placeholder="filter rows…" aria-label="filter report rows" disabled>
-    <span id="report-filter-count" class="sub"></span>
-    <span id="report-filter-hint" class="sub">run a report above first, then filter its rows here</span>
-  </div>
-  <div id="report-spin" class="htmx-indicator">running…</div>
-  <div id="report-out"></div>
-</section>`))
+var reportsTmpl = template.Must(template.New("reports").Parse(`<div class="gw-ov-head"><h1>Reports</h1><span class="gw-muted">from the gate's own data; no agent or token needed</span></div>
+<p class="gw-ov-note">Pick a repo, a window and how many rows, then run a report.</p>
+<div class="gw-filterbar gw-rep-controls">
+  <label class="gw-field gw-rep-field"><span>Repo</span><select class="gw-input" name="repo">
+    <option value="">all repos</option>
+    {{$r := .Repo}}{{range .Repos}}<option value="{{.}}"{{if eq . $r}} selected{{end}}>{{.}}</option>{{end}}
+  </select></label>
+  <label class="gw-field gw-rep-field"><span>Window</span><select class="gw-input" name="window">
+    {{$w := .Window}}{{range .Windows}}<option value="{{.Value}}"{{if eq .Value $w}} selected{{end}}>{{.Label}}</option>{{end}}
+  </select></label>
+  <label class="gw-field gw-rep-field"><span>Rows</span><select class="gw-input" name="rows">
+    {{$rw := .Rows}}{{range .RowOpts}}<option value="{{.}}"{{if eq (printf "%d" .) $rw}} selected{{end}}>{{.}}</option>{{end}}
+  </select></label>
+</div>
+<div class="gw-rep-buttons">
+  {{range .Buttons}}<button type="button" class="gw-btn" hx-get="/reports/run?report={{.Key}}" hx-include="[name='repo'],[name='window'],[name='rows']" hx-target="#report-out" hx-indicator="#report-spin">{{.Label}}</button>{{end}}
+</div>
+<div class="gw-panel gw-ov-gap"><div class="gw-panel-head gw-rep-head">
+  <input type="search" id="report-filter" class="gw-input gw-ev-q" placeholder="Filter rows" aria-label="filter report rows" disabled>
+  <span id="report-filter-count" class="gw-faint"></span>
+  <span id="report-filter-hint" class="gw-faint">run a report above first, then filter its rows here</span>
+  <span class="gw-spacer"></span><span id="report-spin" class="htmx-indicator gw-muted">running…</span>
+</div><div class="gw-panel-body" id="report-out"></div></div>`))
 
 // serveReports renders the Reports page (controls + buttons + empty result
 // pane). Session-authed by the dashboard middleware; no token.
@@ -112,7 +103,8 @@ func serveReports(w http.ResponseWriter, r *http.Request, policyRoot string) {
 		return
 	}
 	renderGwShell(w, gwLayout{
-		Title:   "reports : gateway",
+		Title:   "Reports",
+		V2:      true,
 		Chrome:  buildChrome("reports", repo, policyRoot),
 		Content: template.HTML(buf.String()),
 	})
