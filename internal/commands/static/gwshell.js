@@ -300,55 +300,26 @@
   // <details> auto-open so hits are visible without manual expand. Scoped to
   // #frames-catalog so it's inert on every other page.
   function gwFrameFilter() {
-    var root = document.getElementById('frames-catalog');
-    if (!root) return;
+    var table = document.getElementById('frames-catalog');
+    if (!table) return;
     var box = document.getElementById('frame-search');
     var q = (box ? box.value : '').trim().toLowerCase();
     var active = {};
-    var anyOff = false;
-    document.querySelectorAll('.gw-sevchip').forEach(function (c) {
-      var on = c.getAttribute('aria-pressed') !== 'false';
-      active[c.getAttribute('data-sev')] = on;
-      if (!on) anyOff = true;
+    document.querySelectorAll('.gw-frchip').forEach(function (c) {
+      active[c.getAttribute('data-sev')] = c.getAttribute('aria-pressed') !== 'false';
     });
-    var filtering = q !== '' || anyOff;
-    var shown = 0;
-    root.querySelectorAll('li[data-sev]').forEach(function (li) {
-      var sev = li.getAttribute('data-sev');
-      var textOK = q === '' || li.textContent.toLowerCase().indexOf(q) !== -1;
-      var sevOK = active[sev] !== false;
-      var show = textOK && sevOK;
-      li.style.display = show ? '' : 'none';
-      if (show) shown++;
+    var grp = null, sub = null, grpN = 0, subN = 0, shown = 0;
+    function closeSub() { if (sub) sub.style.display = subN ? '' : 'none'; sub = null; subN = 0; }
+    function closeGrp() { closeSub(); if (grp) grp.style.display = grpN ? '' : 'none'; grp = null; grpN = 0; }
+    Array.prototype.forEach.call(table.tBodies[0].rows, function (tr) {
+      if (tr.classList.contains('gw-ft-grp')) { closeGrp(); grp = tr; return; }
+      if (tr.classList.contains('gw-ft-sub')) { closeSub(); sub = tr; return; }
+      var sev = tr.getAttribute('data-sev');
+      var show = active[sev] !== false && (q === '' || tr.textContent.toLowerCase().indexOf(q) !== -1);
+      tr.style.display = show ? '' : 'none';
+      if (show) { grpN++; subN++; shown++; }
     });
-    root.querySelectorAll('details.gw-sub').forEach(function (sub) {
-      var anyVisible = false;
-      sub.querySelectorAll('li[data-sev]').forEach(function (li) {
-        if (li.style.display !== 'none') anyVisible = true;
-      });
-      // When no filter is active, keep empty sub-buckets visible so the
-      // axis shape (e.g., Framework > Svelte/Astro/...) stays discoverable
-      // even before any frame declares one. Only hide-on-empty during
-      // active filtering, when irrelevant rows should collapse out of view.
-      if (filtering) {
-        sub.style.display = anyVisible ? '' : 'none';
-        if (anyVisible) sub.open = true;
-      } else {
-        sub.style.display = '';
-      }
-    });
-    root.querySelectorAll('details.gw-cat').forEach(function (cat) {
-      var anyVisible = false;
-      cat.querySelectorAll('details.gw-sub').forEach(function (sub) {
-        if (sub.style.display !== 'none') anyVisible = true;
-      });
-      if (filtering) {
-        cat.style.display = anyVisible ? '' : 'none';
-        if (anyVisible) cat.open = true;
-      } else {
-        cat.style.display = '';
-      }
-    });
+    closeGrp();
     var cnt = document.getElementById('frame-count');
     if (cnt) cnt.textContent = shown + ' shown';
   }
@@ -356,7 +327,7 @@
   var fsearch = document.getElementById('frame-search');
   if (fsearch) {
     fsearch.addEventListener('input', gwFrameFilter);
-    document.querySelectorAll('.gw-sevchip').forEach(function (c) {
+    document.querySelectorAll('.gw-frchip').forEach(function (c) {
       c.addEventListener('click', function () {
         c.setAttribute('aria-pressed', c.getAttribute('aria-pressed') === 'false' ? 'true' : 'false');
         gwFrameFilter();

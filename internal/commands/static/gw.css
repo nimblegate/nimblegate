@@ -1053,3 +1053,11 @@ a.gw-tile:hover{border-color:var(--gw-line-strong);text-decoration:none}
 .gw-content table.gw-kvtable th[scope=row]{width:200px;text-align:left;font:500 var(--gw-fs-sm)/1.4 var(--gw-sans);text-transform:none;letter-spacing:0;color:var(--gw-text-muted);vertical-align:top}
 .gw-content table.gw-kvtable td code{font-size:var(--gw-fs-xs)}
 .gw-about-p{margin:0;font-size:var(--gw-fs-sm);line-height:1.55}
+
+/* Frames. */
+.gw-crumb{margin:0 0 var(--gw-sp-1);font-size:var(--gw-fs-sm);color:var(--gw-text-muted)}
+.gw-content a.gw-backlink{color:var(--gw-accent);text-decoration:none}
+.gw-content code.gw-fr-id{font-size:var(--gw-fs-lg);background:none;padding:0}
+.gw-content table.gw-ftable td>a{text-decoration:none}
+.gw-content pre.gw-fr-body{margin:0;padding:var(--gw-sp-3) var(--gw-sp-4);white-space:pre-wrap;font:var(--gw-fs-sm)/1.55 var(--gw-mono);color:var(--gw-text-soft);background:none;border:0}
+.gw-content .gw-fr-detail table.gw-kvtable{max-width:900px}

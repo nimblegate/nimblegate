@@ -60,7 +60,7 @@ func TestGatewayFrames_hasShellChrome(t *testing.T) {
 	req := httptest.NewRequest("GET", "/frames", nil)
 	serveGatewayFrames("/etc/nimblegate-gateway/repos")(rec, req)
 	b := rec.Body.String()
-	for _, want := range []string{`class="gw-rail"`, `class="gw-railitem active"`, `class="gw-pagehead">Frames`, "Inspection only"} {
+	for _, want := range []string{`class="gw-rail"`, `class="gw-railitem active"`, `<h1>Frames</h1>`, "Inspection only"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("frames list missing %q\n%s", want, b)
 		}
@@ -74,12 +74,11 @@ func TestFramesFilterControls(t *testing.T) {
 	for _, want := range []string{
 		`id="frames-catalog"`,
 		`id="frame-search"`,
-		`class="gw-searchbox"`,
-		`class="gw-sevchip fnd BLOCK" data-sev="BLOCK"`,
+		`class="gw-chip gw-frchip" data-sev="BLOCK"`,
 		`data-sev="WARN"`,
 		`data-sev="INFO"`,
-		`<li data-sev=`,
-		`<details class="gw-cat">`,
+		`<tr class="gw-ft-row" data-sev=`,
+		`<tr class="gw-ft-grp">`,
 	} {
 		if !strings.Contains(b, want) {
 			t.Errorf("frames page missing %q\n%s", want, b)
