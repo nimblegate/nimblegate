@@ -1046,3 +1046,10 @@ a.gw-tile:hover{border-color:var(--gw-line-strong);text-decoration:none}
 .gw-content pre.gw-keypre{margin:var(--gw-sp-2) 0;padding:var(--gw-sp-2) var(--gw-sp-3);background:var(--gw-bg-input);border:1px solid var(--gw-border-subtle);border-radius:var(--gw-r-sm);font:var(--gw-fs-xs)/1.5 var(--gw-mono);overflow-x:auto}
 .gw-grant-form{display:flex;flex-wrap:wrap;gap:var(--gw-sp-3);align-items:flex-end}
 .gw-content .gw-grant-form label.gw-field{min-width:180px;flex:1}
+
+/* Settings. */
+.gw-setgrid{display:grid;grid-template-columns:170px 220px;gap:var(--gw-sp-3) var(--gw-sp-4);align-items:center}
+.gw-content .gw-setgrid>label{margin:0;font-size:var(--gw-fs-sm);color:var(--gw-text-soft)}
+.gw-content table.gw-kvtable th[scope=row]{width:200px;text-align:left;font:500 var(--gw-fs-sm)/1.4 var(--gw-sans);text-transform:none;letter-spacing:0;color:var(--gw-text-muted);vertical-align:top}
+.gw-content table.gw-kvtable td code{font-size:var(--gw-fs-xs)}
+.gw-about-p{margin:0;font-size:var(--gw-fs-sm);line-height:1.55}

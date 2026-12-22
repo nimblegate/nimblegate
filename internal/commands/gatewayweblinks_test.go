@@ -115,7 +115,7 @@ func TestSettingsLinksTab_previewAndSave(t *testing.T) {
 	rec := httptest.NewRecorder()
 	serveSettings(root, t.TempDir(), "off", true, "tok")(rec, httptest.NewRequest("GET", "/settings?tab=links", nil))
 	body := rec.Body.String()
-	for _, want := range []string{`name="hosts"`, "192.168.1.20 http://192.168.1.20:3000", "http://192.168.1.20:3000/acme/app/commit/&lt;sha&gt;", `class="autopr-tab active">Commit links`} {
+	for _, want := range []string{`name="hosts"`, "192.168.1.20 http://192.168.1.20:3000", "http://192.168.1.20:3000/acme/app/commit/&lt;sha&gt;", `class="active">Commit links`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("links tab missing %q", want)
 		}
