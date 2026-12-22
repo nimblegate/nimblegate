@@ -66,22 +66,24 @@ type ovMeter struct {
 }
 
 type overviewData struct {
-	Notice    string
-	NoRepos   bool
-	Attention []string
-	Today     ovTile
-	Relay     ovTile
-	Repos     []ovRepo
-	Recent    []ovPush
-	Columns   *ovColumns
-	TopFrames []ovHBar
-	Heat      *ovHeat
-	ChartErr  string
-	Loops     []ovLoop
-	Disk      *ovMeter
-	Version   string
-	Keys      string
-	Maint     string
+	Notice     string
+	NoRepos    bool
+	Attention  []string
+	Today      ovTile
+	Relay      ovTile
+	Repos      []ovRepo
+	Recent     []ovPush
+	Columns    *ovColumns
+	TopFrames  []ovHBar
+	MostBlock  string
+	MostBlockN int
+	Heat       *ovHeat
+	ChartErr   string
+	Loops      []ovLoop
+	Disk       *ovMeter
+	Version    string
+	Keys       string
+	Maint      string
 }
 
 const (
@@ -250,6 +252,13 @@ func ovCharts(d *overviewData, policyRoot string, now time.Time) {
 		}
 		d.Columns = buildColumns(labels, acc, rej)
 		d.Heat = buildHeat(heat)
+	}
+	if pb, err := analytics.PreventedBreakdown(db, analytics.StatsQuery{Since: now.AddDate(0, 0, -30)}); err == nil {
+		for _, p := range pb {
+			if p.Rejected > d.MostBlockN || (p.Rejected == d.MostBlockN && p.Rejected > 0 && p.FrameID < d.MostBlock) {
+				d.MostBlock, d.MostBlockN = p.FrameID, p.Rejected
+			}
+		}
 	}
 	st, err := analytics.Stats(db, analytics.StatsQuery{Since: now.AddDate(0, 0, -30)})
 	if err != nil {
@@ -454,7 +463,7 @@ var overviewTmpl = template.Must(template.New("overview").Parse(`
 {{if .ChartErr}}<div class="gw-callout gw-callout-warn gw-ov-gap"><div class="gw-grow">Charts: {{.ChartErr}}</div></div>{{end}}
 <div class="gw-grid-2 gw-ov-gap">
 <div class="gw-panel"><div class="gw-panel-head"><h2>Pushes per day</h2><span class="gw-spacer"></span><span class="gw-muted">last 14 days</span></div><div class="gw-panel-body">{{with .Columns}}{{template "columns" .}}{{else}}<p class="gw-muted">No pushes in the last 4 weeks.</p>{{end}}</div></div>
-<div class="gw-panel"><div class="gw-panel-head"><h2>Top frames by findings</h2><span class="gw-spacer"></span><span class="gw-muted">last 30 days</span></div><div class="gw-panel-body">{{if .TopFrames}}<div class="gw-hbars">{{range .TopFrames}}<div class="gw-hbar" title="{{.Label}}: {{.N}} findings"><span class="gw-hbar-label">{{.Label}}</span><span class="gw-hbar-lane"><span class="gw-hbar-bar" style="width:{{printf "%.1f" .Pct}}%"></span><span class="gw-hbar-n">{{.N}}</span></span></div>{{end}}</div><p class="gw-ov-more"><a href="/stats">Stats</a></p>{{else}}<p class="gw-muted">No findings in the last 30 days.</p>{{end}}</div></div>
+<div class="gw-panel"><div class="gw-panel-head"><h2>Top frames by findings</h2><span class="gw-spacer"></span><span class="gw-muted">last 30 days</span></div><div class="gw-panel-body">{{if .MostBlock}}<p class="gw-ov-note">Most blocked: <code>{{.MostBlock}}</code>, {{.MostBlockN}} blocking finding{{if ne .MostBlockN 1}}s{{end}} on rejected pushes</p>{{end}}{{if .TopFrames}}<div class="gw-hbars">{{range .TopFrames}}<div class="gw-hbar" title="{{.Label}}: {{.N}} findings"><span class="gw-hbar-label">{{.Label}}</span><span class="gw-hbar-lane"><span class="gw-hbar-bar" style="width:{{printf "%.1f" .Pct}}%"></span><span class="gw-hbar-n">{{.N}}</span></span></div>{{end}}</div><p class="gw-ov-more"><a href="/stats">Stats</a></p>{{else}}<p class="gw-muted">No findings in the last 30 days.</p>{{end}}</div></div>
 </div>
 <div class="gw-grid-2 gw-ov-gap">
 <div class="gw-panel"><div class="gw-panel-head"><h2>Open auto-PR loops</h2><span class="gw-spacer"></span><a href="/auto-pr">Auto-PR</a></div><div class="gw-panel-body gw-ov-list">{{if .Loops}}<ul class="gw-activity">{{range .Loops}}<li><span class="gw-activity-when">PR #{{.PR}}</span><span class="gw-activity-what"><b>{{.Repo}}</b> <span class="gw-muted">attempt {{.Attempt}} of {{.Max}}</span></span>{{if .Exhausted}}<span class="gw-pill gw-pill-block">gave up</span>{{else}}<span class="gw-pill gw-pill-info">open</span>{{end}}</li>{{end}}</ul>{{else}}<p class="gw-muted">No open loops.</p>{{end}}</div></div>

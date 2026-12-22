@@ -52,14 +52,14 @@ func TestDashboardPageRendersConfigBanner(t *testing.T) {
 	rec := httptest.NewRecorder()
 	renderGwPage(rec, gateway.ViewModel{}, notice, chromeData{})
 	body := rec.Body.String()
-	if !strings.Contains(body, `class="warn"`) || !strings.Contains(body, notice) {
+	if !strings.Contains(body, `class="gw-callout gw-callout-block"`) || !strings.Contains(body, notice) {
 		t.Fatalf("dashboard page missing config banner; body:\n%s", body)
 	}
 
 	// And it must be absent when the root is healthy (empty notice).
 	rec = httptest.NewRecorder()
 	renderGwPage(rec, gateway.ViewModel{}, "", chromeData{})
-	if strings.Contains(rec.Body.String(), `class="warn"`) {
+	if strings.Contains(rec.Body.String(), `gw-callout-block`) {
 		t.Fatalf("dashboard page should not render a banner when notice is empty")
 	}
 }

@@ -35,6 +35,7 @@ type DecisionRow struct {
 	Refs        []string
 	RefDisplays []RefDisplay // ref name + short SHA per ref, for feed rendering
 	Accept      bool
+	Observed    bool // observe mode: would have been rejected, relayed anyway
 	Messages    []string
 	Locations   []string // path:line hits extracted from Messages (fast feed scan)
 	Findings    []Finding
@@ -285,6 +286,7 @@ func BuildView(records []AuditRecord, f Filter) ViewModel {
 			Refs:               r.Refs,
 			RefDisplays:        buildRefDisplays(r.Refs, r.RefUpdates),
 			Accept:             r.Accept,
+			Observed:           r.Observed,
 			Messages:           r.Messages,
 			Locations:          LocationsFromMessages(r.Messages),
 			Findings:           r.Findings,

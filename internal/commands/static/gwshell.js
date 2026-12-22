@@ -16,8 +16,12 @@
   if (feed) {
     var iv = localStorage.getItem('gwfeedinterval');
     if (SET_ALLOWED.gwfeedinterval.indexOf(iv) === -1) iv = SET_DEFAULT.gwfeedinterval;
-    feed.setAttribute('hx-trigger', iv === '0' ? 'load' : 'load, every ' + iv + 's');
+    feed.setAttribute('hx-trigger', iv === '0' ? 'load' : 'load, every ' + iv + 's [gwFeedIdle()]');
   }
+  // The refresh replaces every row, popovers included: hold it while one is open.
+  window.gwFeedIdle = function () {
+    try { return !document.querySelector('#feed :popover-open, #feed-older :popover-open'); } catch (e) { return true; }
+  };
 
 
   // Timezone display: convert every <time class="gw-ts"> from its UTC datetime to
@@ -33,7 +37,9 @@
       if (!el.dataset.utc) el.dataset.utc = el.textContent; // remember the server text
       if (mode === 'utc' && !compact) { el.textContent = el.dataset.utc; return; }
       var d = new Date(el.getAttribute('datetime'));
-      if (!isNaN(d.getTime())) {
+      if (!isNaN(d.getTime()) && el.classList.contains('gw-ts-t')) {
+        el.textContent = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
+      } else if (!isNaN(d.getTime())) {
         var opts = compact
           ? { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }
           : { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false };
@@ -54,7 +60,7 @@
     var box = document.getElementById('feed-search');
     var q = (box ? box.value : '').trim().toLowerCase();
     var shown = 0;
-    document.querySelectorAll('#feed tr[data-feedsev], #feed-older tr[data-feedsev]').forEach(function (tr) {
+    document.querySelectorAll('#feed .gw-frow[data-feedsev], #feed-older .gw-frow[data-feedsev]').forEach(function (tr) {
       var b = tr.getAttribute('data-feedsev');
       var sevOK = active[b] !== false;
       var textOK = q === '' || tr.textContent.toLowerCase().indexOf(q) !== -1;
@@ -66,74 +72,75 @@
     if (cnt) cnt.textContent = q ? (shown + ' shown') : '';
   }
 
-  // Day separators: insert a date row in the feed wherever the DISPLAYED day
-  // changes (follows the gwtz setting - local or UTC - reading the same datetime +
-  // mode). Client-side so it re-runs with the conversion (load, htmx swap, setting
-  // change); the feed still renders fine without JS, just ungrouped.
+  // Day boxes: the server sends one box of rows; split it into one box per
+  // DISPLAYED day (the gwtz setting: local or UTC), so a day and the times in it
+  // always agree. Re-runs on load, htmx swap, filter and setting change; without
+  // JS the feed is one box. Rows from "Load older" are grouped within #feed-older.
   function pad(n) { return (n < 10 ? '0' : '') + n; }
-  // Rows from "Load older" sit in #feed-older, one table per page; the day key
-  // carries across tables so a page that starts on the same day adds no header.
+  function gwDayOf(d, utc) {
+    var y = utc ? d.getUTCFullYear() : d.getFullYear();
+    var mo = utc ? d.getUTCMonth() : d.getMonth();
+    var da = utc ? d.getUTCDate() : d.getDate();
+    var dayNum = utc ? Math.floor(d.getTime() / 86400000) : Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000);
+    return { key: y * 10000 + (mo + 1) * 100 + da, dayNum: dayNum };
+  }
   function gwDaySeparators() {
-    document.querySelectorAll('#feed tr.gw-daysep, #feed-older tr.gw-daysep').forEach(function (el) { el.remove(); });
-    if (localStorage.getItem('gwday') === 'off') return;
+    var off = localStorage.getItem('gwday') === 'off';
     var utc = localStorage.getItem('gwtz') === 'utc';
-    var prevKey = null;
-    document.querySelectorAll('#feed table.fr tbody, #feed-older table.fr tbody').forEach(function (tbody) {
-      Array.prototype.slice.call(tbody.children).forEach(function (tr) {
-        if (tr.style.display === 'none') return;
+    var today = gwDayOf(new Date(), utc).dayNum;
+    ['feed', 'feed-older'].forEach(function (cid) {
+      var c = document.getElementById(cid);
+      if (!c) return;
+      var rows = Array.prototype.slice.call(c.querySelectorAll('.gw-frow'));
+      if (!rows.length) return;
+      var old = Array.prototype.slice.call(c.querySelectorAll('.gw-fday'));
+      var frag = document.createDocumentFragment();
+      var box = null, curKey = null;
+      rows.forEach(function (tr) {
         var t = tr.querySelector('time.gw-ts');
-        if (!t) return;
-        var d = new Date(t.getAttribute('datetime'));
-        if (isNaN(d.getTime())) return;
-        var y, mo, da, dayNum;
-        if (utc) {
-          y = d.getUTCFullYear(); mo = d.getUTCMonth() + 1; da = d.getUTCDate();
-          dayNum = Math.floor(d.getTime() / 86400000);
-        } else {
-          y = d.getFullYear(); mo = d.getMonth() + 1; da = d.getDate();
-          dayNum = Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000);
+        var d = t ? new Date(t.getAttribute('datetime')) : null;
+        var info = d && !isNaN(d.getTime()) ? gwDayOf(d, utc) : { key: 0, dayNum: 0 };
+        var key = off ? 'all' : info.key;
+        if (box === null || key !== curKey) {
+          box = document.createElement('div');
+          box.className = 'gw-fday';
+          if (!off) {
+            var head = document.createElement('div');
+            head.className = 'gw-fday-head gw-dc-' + (((info.dayNum % 7) + 7) % 7);
+            var diff = today - info.dayNum;
+            head.textContent = diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' :
+              d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: diff > 300 ? 'numeric' : undefined, timeZone: utc ? 'UTC' : undefined }) + (utc ? ' UTC' : '');
+            var n = document.createElement('span');
+            n.className = 'gw-fday-n';
+            head.appendChild(n);
+            box.appendChild(head);
+          }
+          frag.appendChild(box);
+          curKey = key;
         }
-        var key = y * 10000 + mo * 100 + da;
-        if (prevKey === null || key !== prevKey) {
-          var label = y + '-' + pad(mo) + '-' + pad(da) + (utc ? ' · UTC' : '');
-          var sep = document.createElement('tr');
-          sep.className = 'gw-daysep';
-          var td = document.createElement('td');
-          td.colSpan = 3;
-          td.className = 'gw-dc-' + (((dayNum % 7) + 7) % 7);
-          td.textContent = label;
-          sep.appendChild(td);
-          tbody.insertBefore(sep, tr);
-        }
-        prevKey = key;
+        box.appendChild(tr);
+      });
+      old[0].parentNode.insertBefore(frag, old[0]);
+      old.forEach(function (b) { b.remove(); });
+      c.querySelectorAll('.gw-fday').forEach(function (b) {
+        var shown = Array.prototype.filter.call(b.querySelectorAll('.gw-frow'), function (r) { return r.style.display !== 'none'; }).length;
+        b.hidden = shown === 0;
+        var n = b.querySelector('.gw-fday-n');
+        if (n) n.textContent = shown + (shown === 1 ? ' push' : ' pushes');
       });
     });
   }
 
-  // /feed: per-finding click-to-expand and per-ref click-to-expand. Both
-  // share the same key set (row datetime + button text) so opened details
-  // survive the 5s htmx swap. button.fnd reveals the finding's .dmsg via
-  // CSS sibling selector; button.gw-ref reveals the row's .gw-rmsg messages
-  // the same way. Resets on full reload.
-  var gwOpen = new Set();
-  function gwExpandKey(btn) {
-    var tr = btn.closest('tr');
-    var t = tr ? tr.querySelector('time.gw-ts') : null;
-    var dt = t ? (t.getAttribute('datetime') || '') : '';
-    return dt + '|' + btn.textContent;
-  }
-  function gwApplyExpand() {
-    document.querySelectorAll('#feed button.fnd, #feed button.gw-ref, #feed-older button.fnd, #feed-older button.gw-ref').forEach(function (btn) {
-      btn.setAttribute('aria-expanded', gwOpen.has(gwExpandKey(btn)) ? 'true' : 'false');
-    });
-  }
+  // Popovers open under the button that was clicked: name it the anchor (one
+  // popover is open at a time, so one name is enough).
+  var gwAnchor = null;
   document.body.addEventListener('click', function (e) {
-    var btn = e.target.closest ? e.target.closest('button.fnd, button.gw-ref') : null;
-    if (!btn || !btn.closest('#feed, #feed-older')) return;
-    var k = gwExpandKey(btn);
-    if (gwOpen.has(k)) { gwOpen.delete(k); btn.setAttribute('aria-expanded', 'false'); }
-    else { gwOpen.add(k); btn.setAttribute('aria-expanded', 'true'); }
-  });
+    var btn = e.target.closest ? e.target.closest('[popovertarget]') : null;
+    if (!btn || btn.getAttribute('popovertargetaction') === 'hide') return;
+    if (gwAnchor && gwAnchor !== btn) gwAnchor.style.removeProperty('anchor-name');
+    btn.style.setProperty('anchor-name', '--gw-pop-anchor');
+    gwAnchor = btn;
+  }, true);
 
   // Click-to-copy for SHAs that have no commit link. navigator.clipboard needs
   // a secure context and a LAN dashboard is usually plain http, so fall back
@@ -162,7 +169,6 @@
 
   gwApplyTz(document);
   gwFeedFilter();
-  gwApplyExpand();
   gwDaySeparators();
   gwReportFilter();
   // The feed's auto-refresh replaces every row, including a pill or link that
@@ -174,15 +180,15 @@
   document.body.addEventListener('htmx:beforeSwap', function (e) {
     var a = document.activeElement;
     if (!e.detail.target || e.detail.target.id !== 'feed' || !a || !a.closest || !a.closest('#feed')) return;
-    gwRefocusKey = a.matches('button.fnd, button.gw-ref') ? gwExpandKey(a) : null;
+    gwRefocusKey = a.getAttribute('popovertarget') ? a.getAttribute('popovertarget') + '|' + a.className : null;
     a.blur();
   });
   document.body.addEventListener('htmx:afterSwap', function (e) {
-    gwApplyTz(e.target); gwFeedFilter(); gwApplyExpand(); gwDaySeparators();
+    gwApplyTz(e.target); gwFeedFilter(); gwDaySeparators();
     if (gwRefocusKey && e.target && e.target.id === 'feed') {
       var key = gwRefocusKey;
       gwRefocusKey = null;
-      var again = Array.prototype.find.call(document.querySelectorAll('#feed button.fnd, #feed button.gw-ref'), function (b) { return gwExpandKey(b) === key; });
+      var again = Array.prototype.find.call(document.querySelectorAll('#feed [popovertarget]'), function (b) { return b.getAttribute('popovertarget') + '|' + b.className === key; });
       if (again) again.focus({ preventScroll: true });
     }
     // A freshly-run report replaces #report-out; clear any stale filter text so

@@ -710,11 +710,13 @@ div.htmx-indicator{display:none;opacity:.7;margin:8px 0}
 
 /* Popover: native [popover], no JS. Chrome pins it under its button with
    anchor positioning; other browsers show it centred. */
-.gw-pop{margin:0;padding:0;border:1px solid var(--gw-line-strong);border-radius:var(--gw-r);background:var(--gw-surface-raised);color:var(--gw-text);width:min(560px,92vw);max-height:min(70vh,520px);overflow:auto;box-shadow:0 12px 32px rgba(0,0,0,.5)}
+.gw-pop{margin:auto;padding:0;border:1px solid var(--gw-line-strong);border-radius:var(--gw-r);background:var(--gw-surface-raised);color:var(--gw-text);width:min(560px,92vw);max-height:min(70vh,520px);overflow:auto;box-shadow:0 12px 32px rgba(0,0,0,.5)}
 .gw-pop::backdrop{background:transparent}
 .gw-pop-head{display:flex;align-items:center;gap:var(--gw-sp-2);padding:var(--gw-sp-3) var(--gw-sp-4);border-bottom:1px solid var(--gw-line);position:sticky;top:0;background:var(--gw-surface-raised)}
 .gw-pop-body{padding:var(--gw-sp-3) var(--gw-sp-4);display:flex;flex-direction:column;gap:var(--gw-sp-3)}
-@supports (position-anchor:--a){.gw-pop{position:fixed;inset:auto;top:anchor(bottom);left:anchor(left);margin-top:4px;position-try-fallbacks:flip-block}}
+/* Browsers with anchor positioning pin the popover under the button that
+   opened it (gwshell.js names that button the anchor); others centre it. */
+@supports (position-anchor:--a){.gw-pop{position:fixed;inset:auto;position-anchor:--gw-pop-anchor;top:anchor(bottom);left:anchor(left);margin:4px 0 0;position-try-fallbacks:flip-block}}
 
 /* Charts: server-rendered SVG/CSS; hover is a native <title> tooltip. */
 .gw-chart{display:block;width:100%;max-width:760px;height:auto;overflow:visible}
@@ -807,3 +809,48 @@ a.gw-tile:hover{border-color:var(--gw-line-strong);text-decoration:none}
 .gw-content.gw-v2 a{text-decoration:none}
 .gw-content.gw-v2 a:hover{text-decoration:underline}
 .gw-content.gw-v2 a.gw-tile:hover,.gw-content.gw-v2 a.gw-btn:hover{text-decoration:none}
+
+/* Feed: fixed columns; one box per day (gwshell.js groups by the viewer's day). */
+.gw-filterbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--gw-sp-2) var(--gw-sp-3);margin:var(--gw-sp-3) 0}
+.gw-content input.gw-feedsearch{width:220px}
+.gw-sevchips{display:inline-flex;gap:var(--gw-sp-1)}
+.gw-content button.gw-chip{display:inline-flex;align-items:center;gap:6px;height:26px;margin:0;padding:0 10px;border-radius:var(--gw-r-pill);border:1px solid var(--gw-line-strong);background:var(--gw-surface-raised);color:var(--gw-text-soft);font:600 var(--gw-fs-xs)/1 var(--gw-sans);cursor:pointer}
+.gw-content button.gw-chip:hover{background:var(--gw-surface-hover);color:var(--gw-text)}
+.gw-content button.gw-chip[aria-pressed="false"]{opacity:.45;text-decoration:line-through}
+.gw-chip-dot{width:7px;height:7px;border-radius:50%;background:var(--gw-text-fainter)}
+.gw-chip-dot.gw-chip-block{background:var(--gw-block-text)}.gw-chip-dot.gw-chip-warn{background:var(--gw-warn-text)}.gw-chip-dot.gw-chip-info{background:var(--gw-info-text)}
+.gw-feedsum{display:flex;flex-wrap:wrap;gap:var(--gw-sp-4);font-size:var(--gw-fs-sm);color:var(--gw-text-muted);margin:0 0 var(--gw-sp-3)}
+.gw-feedsum b{color:var(--gw-text)}
+.gw-feedhead,.gw-frow{display:grid;grid-template-columns:52px minmax(180px,1.3fr) 76px 56px 56px minmax(0,2fr) minmax(90px,auto);gap:var(--gw-sp-3);align-items:center}
+.gw-feedhead{padding:0 var(--gw-sp-4) 6px;font:600 var(--gw-fs-xs)/1 var(--gw-sans);text-transform:uppercase;letter-spacing:.05em;color:var(--gw-text-fainter)}
+.gw-feedhead-r{text-align:right}
+.gw-fday{border:1px solid var(--gw-border-subtle);border-radius:var(--gw-r);background:var(--gw-bg-panel);overflow:hidden}
+.gw-fday+.gw-fday{margin-top:var(--gw-sp-3)}
+.gw-fday[hidden]{display:none}
+.gw-fday-head{height:30px;display:flex;align-items:center;gap:var(--gw-sp-2);padding:0 var(--gw-sp-4);background:var(--gw-surface-raised);border-bottom:1px solid var(--gw-border-subtle);font:600 var(--gw-fs-xs)/1 var(--gw-sans);text-transform:uppercase;letter-spacing:.06em}
+.gw-fday-n{text-transform:none;letter-spacing:0;font-weight:400;color:var(--gw-text-muted)}
+.gw-frow{min-height:40px;padding:4px var(--gw-sp-4);border-top:1px solid var(--gw-border-subtle);font-size:var(--gw-fs-md)}
+.gw-fday-head+.gw-frow,.gw-fday>.gw-frow:first-child{border-top:0}
+.gw-frow:hover{background:var(--gw-surface-hover)}
+.gw-frow-t{font-size:var(--gw-fs-sm);font-variant-numeric:tabular-nums}
+.gw-frow-where{display:flex;flex-direction:column;min-width:0;line-height:1.3}
+.gw-frow-where b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gw-frow-ref{font:var(--gw-fs-xs) var(--gw-mono);color:var(--gw-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gw-frow-c{display:flex;align-items:center;min-width:0}
+.gw-frow-none{color:var(--gw-text-fainter);font-size:var(--gw-fs-xs)}
+.gw-frow-f{display:flex;align-items:center;gap:var(--gw-sp-2);min-width:0}
+.gw-frow-d{display:flex;justify-content:flex-end;align-items:center;gap:var(--gw-sp-1);flex-wrap:wrap}
+.gw-content button.gw-findbtn{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%;margin:0 0 0 -6px;padding:3px 6px;background:none;border:1px solid transparent;border-radius:var(--gw-r);color:inherit;font:inherit;cursor:pointer;text-align:left}
+.gw-content button.gw-findbtn:hover{border-color:var(--gw-line-strong);background:var(--gw-surface-raised)}
+.gw-findbtn-first{font:var(--gw-fs-xs) var(--gw-mono);color:var(--gw-text-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.gw-findbtn-more{flex:none;font-size:var(--gw-fs-xs);color:var(--gw-text-muted)}
+.gw-pop-sec h4{margin:0 0 4px;font:600 var(--gw-fs-xs)/1.4 var(--gw-sans);text-transform:uppercase;letter-spacing:.05em;color:var(--gw-text-fainter);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.gw-pop-sec h4 code{text-transform:none;letter-spacing:0;color:var(--gw-text-soft);font-size:var(--gw-fs-xs)}
+.gw-pop-sec ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:3px;font-size:var(--gw-fs-sm)}
+.gw-pop-sec p{margin:0;font-size:var(--gw-fs-sm)}
+.gw-pop-sec code{font-size:var(--gw-fs-xs)}
+.gw-pop-msg{color:var(--gw-text-muted)}
+.gw-pop-sec form{margin:var(--gw-sp-2) 0 0}
+.gw-content button.gw-loadolder{margin:var(--gw-sp-3) auto 0;display:flex}
+@media(max-width:900px){.gw-feedhead{display:none}.gw-frow{grid-template-columns:48px minmax(0,1fr) auto;row-gap:2px}.gw-frow-c{display:none}.gw-frow-f{grid-column:2/4;grid-row:2}}
+.gw-ov-note{margin:0 0 var(--gw-sp-3);font-size:var(--gw-fs-sm);color:var(--gw-text-muted)}

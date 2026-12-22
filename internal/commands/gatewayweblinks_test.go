@@ -42,7 +42,7 @@ func TestFeedSHA_linksWhenUpstreamIsKnown(t *testing.T) {
 	root := t.TempDir()
 	saveRepoWithUpstream(t, root, "gh", "git@github.com:acme/app.git")
 	body := feedRowsFor(t, root, "gh")
-	if !strings.Contains(body, `<a class="gw-sha" href="https://github.com/acme/app/commit/`+linkSHA+`"`) {
+	if !strings.Contains(body, `<a class="gw-tag gw-sha" href="https://github.com/acme/app/commit/`+linkSHA+`"`) {
 		t.Errorf("feed SHA should link to the upstream commit:\n%s", body)
 	}
 	if strings.Contains(body, `<button type="button" class="gw-ref gw-ref-inline" aria-expanded="false" title="show file locations">refs/heads/mine <`) {
@@ -54,7 +54,7 @@ func TestFeedSHA_copiesWhenNoLinkCanBeWorkedOut(t *testing.T) {
 	root := t.TempDir()
 	saveRepoWithUpstream(t, root, "lan", "git@192.168.1.20:acme/app.git")
 	body := feedRowsFor(t, root, "lan")
-	if strings.Contains(body, `<a class="gw-sha"`) || !strings.Contains(body, `data-copy="`+linkSHA+`"`) {
+	if strings.Contains(body, `<a class="gw-tag gw-sha"`) || !strings.Contains(body, `data-copy="`+linkSHA+`"`) {
 		t.Errorf("an unmapped SSH host must copy, not link:\n%s", body)
 	}
 

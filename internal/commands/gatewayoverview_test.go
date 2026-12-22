@@ -60,6 +60,7 @@ func TestOverview_showsReposPushesAndCharts(t *testing.T) {
 		`<span class="gw-tile-value">0 / 1</span>`,
 		`aria-label="Pushes per day, accepted and rejected, last 14 days"`,
 		`<span class="gw-hbar-label">security/no-hardcoded-credentials</span>`,
+		`Most blocked: <code>security/no-hardcoded-credentials</code>, 1 blocking finding on rejected pushes`,
 		`aria-label="Pushes by weekday and hour, last 4 weeks"`,
 	} {
 		if !strings.Contains(b, want) {
