@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -368,114 +369,144 @@ func firstFrameID(findings []gateway.Finding) string {
 	return ""
 }
 
-var autoPRTmpl = template.Must(template.New("autopr").Funcs(template.FuncMap{"icon": gwicons.HTML}).Parse(`
-<div class="autopr-hero">
-<h2>Auto-PR · the agent fix-loop</h2>
-<p>When the gateway rejects a push, it posts a structured comment on the upstream PR <strong>and</strong> fires a webhook with the same JSON payload. Agents listening on either rail (Claude Code, Cursor, Copilot, custom CI) see the rejection in machine-parseable form and can fix it themselves, the headline value moment.</p>
-</div>
-
-{{if not .HasAny}}
-<div class="autopr-empty">
-<p><strong>No repos configured yet.</strong></p>
-<p>Once you register a repo at <a href="/repos">Repos</a> and enable <code>[notification] enabled = true</code> in its config, it'll show up here with delivery stats + any active fix loops.</p>
-</div>
-{{else if eq .ActiveTab "repos"}}
-
-<h3 class="gw-section-head">Repos</h3>
-<table class="autopr-table">
-<thead><tr><th>Repo</th><th>Status</th><th>Webhook</th><th class="num">Queue</th><th class="num">Deadletter</th><th class="num">Active loops</th><th class="num">24h settled</th><th></th></tr></thead>
-<tbody>
-{{range .Repos}}
-<tr>
-<td><strong>{{.Name}}</strong></td>
-<td>{{if .NotificationOn}}<span class="autopr-pill autopr-pill-on">enabled</span>{{else}}<span class="autopr-pill autopr-pill-off">off</span>{{end}}</td>
-<td>{{if .WebhookConfigured}}<span class="mono" style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;color:var(--gw-text-fainter)">{{.WebhookURL}}</span>{{else}}<span style="color:var(--gw-text-fainter)">-</span>{{end}}</td>
-<td class="num">{{if gt .QueueDepth 0}}<span class="autopr-pill autopr-pill-queue">{{.QueueDepth}}</span>{{else}}<span style="color:var(--gw-text-fainter)">0</span>{{end}}</td>
-<td class="num">{{if gt .DeadletterCount 0}}<span class="autopr-pill autopr-pill-deadletter">{{.DeadletterCount}}</span>{{else}}<span style="color:var(--gw-text-fainter)">0</span>{{end}}</td>
-<td class="num">{{if gt .ActiveLoopCount 0}}<span class="autopr-pill autopr-pill-loop">{{.ActiveLoopCount}}</span>{{else}}<span style="color:var(--gw-text-fainter)">0</span>{{end}}</td>
-<td class="num" title="Left the delivery queue without being deadlettered. The gateway cannot confirm a comment was posted: a rejection on a ref with no open PR skips the comment step and settles the same way.">{{.Last24hSettled}}{{if gt .Last24hAttempted 0}} / {{.Last24hAttempted}}{{end}}</td>
-<td><a class="autopr-btn" href="{{.EditURL}}">Edit config</a>{{if and $.AllowEdits (or (gt .QueueDepth 0) (gt .DeadletterCount 0))}} <form hx-post="/auto-pr/retry" hx-headers='{"X-CSRF-Token":"{{$.CSRFToken}}"}' hx-confirm="Retry pending comment deliveries for {{.Name}}? Resets the retry backoff and re-queues any deadlettered comments so they deliver on the next poll." style="display:inline"><input type="hidden" name="repo" value="{{.Name}}"><button type="submit" class="autopr-btn" title="Reset backoff + requeue deadletter - use after fixing the upstream token">Retry now</button></form>{{end}}</td>
-</tr>
-{{if .LastError}}<tr><td colspan="8" style="padding:6px 10px;background:var(--gw-error-bg,#3a1d1d);color:var(--gw-error-text,#f8d4d4);font-size:12px;border-bottom:1px solid var(--gw-error-border,#c33)">{{icon "warn"}} delivery failing: <code>{{.LastError}}</code><br>{{.LastErrorHint}}</td></tr>{{end}}
-{{end}}
-</tbody>
-</table>
-
-{{else if eq .ActiveTab "activity"}}
-
-<h3 class="gw-section-head">Recent activity (last 24h)</h3>
-{{if .RecentActivity}}
-<div class="autopr-activity">
-{{range .RecentActivity}}
-<div class="autopr-activity-row">
-<time>{{.Time.UTC.Format "2006-01-02 15:04"}}Z</time>
-<span><strong>{{.Repo}}</strong></span>
-<span class="mono">{{.Ref}}</span>
-<span>{{icon .Symbol}} {{.Outcome}}</span>
-{{if .FrameID}}<span class="mono">{{.FrameID}}</span>{{end}}
-<span style="flex:1"></span>
-<a class="autopr-btn" href="{{.EventLink}}">View in feed</a>
-</div>
-{{end}}
-</div>
-{{else}}
-<div class="autopr-empty">
-<p>No notification activity in the last 24 hours.</p>
-<p style="font-size:12px">Once a rejected push triggers a webhook or PR comment, it'll show up here.</p>
-</div>
-{{end}}
-
-{{else}}{{/* dashboard (default): Active loops */}}
-
-<h3 class="gw-section-head">Active loops</h3>
-<p style="color:var(--gw-text-soft);font-size:13px;margin:0 0 12px">PRs currently mid-fix-loop. Higher attempt counts surface first.</p>
-{{if .ActiveLoops}}
-<div class="autopr-filter">
-<input type="search" id="autopr-loop-filter" placeholder="Filter by repo or PR #" oninput="autoPRFilterLoops(this.value)" autocomplete="off">
-<span class="autopr-filter-count" id="autopr-loop-count">{{len .ActiveLoops}} loop{{if ne (len .ActiveLoops) 1}}s{{end}}</span>
-</div>
-<div class="autopr-loops" id="autopr-loop-list">
-{{range .ActiveLoops}}
-<div class="autopr-loop" data-repo="{{.Repo}}" data-pr="{{.PRNumber}}">
-<span><strong>{{.Repo}}</strong> · PR #{{.PRNumber}}</span>
-<span class="autopr-pill autopr-pill-loop">attempt {{.AttemptCount}}/{{.MaxAttempts}}</span>{{if .Exhausted}}<span class="autopr-pill autopr-pill-deadletter" title="Loop exhausted: no more bot mentions on this PR until it is reset">exhausted</span>{{end}}
-<span class="mono">{{.CurrentBot}}</span>
-<span style="flex:1"></span>
-{{if .StickyURL}}<a class="autopr-btn" href="{{.StickyURL}}">View PR</a>{{end}}
-{{if $.AllowEdits}}<form style="display:inline;margin:0" hx-post="{{.ResetURL}}" hx-headers='{"X-CSRF-Token":"{{$.CSRFToken}}"}' hx-confirm="Reset loop state for {{.Repo}} PR #{{.PRNumber}}? This deletes the per-PR state file."><button type="submit" class="autopr-btn">Reset Loop</button></form>{{end}}
-</div>
-{{end}}
-</div>
-<script>
-function autoPRFilterLoops(q){
-  q=(q||'').toLowerCase().trim();
-  var rows=document.querySelectorAll('#autopr-loop-list .autopr-loop');
-  var shown=0;
-  rows.forEach(function(el){
-    var repo=(el.dataset.repo||'').toLowerCase();
-    var pr=String(el.dataset.pr||'');
-    var match=!q||repo.indexOf(q)!==-1||pr.indexOf(q)!==-1||('#'+pr).indexOf(q)!==-1;
-    el.style.display=match?'':'none';
-    if(match)shown++;
-  });
-  var c=document.getElementById('autopr-loop-count');
-  if(c)c.textContent=shown+' of '+rows.length+' shown';
+// autoPRView adds the page's totals and per-loop display to autoPRData; the
+// template only renders.
+type autoPRView struct {
+	autoPRData
+	Loops     []autoPRLoopView
+	Failing   []autoPRRepo
+	Exhausted int
+	Settled   int
+	Attempted int
+	QueueSum  int
+	DeadSum   int
+	DeadRepos string
 }
-</script>
-{{else}}
-<div class="autopr-empty">
-<p>No active fix loops right now.</p>
-<p style="font-size:12px">When the gateway rejects a push that has an open PR, an entry appears here while the agent attempts to fix.</p>
-</div>
-{{end}}
 
+type autoPRLoopView struct {
+	autoPRLoop
+	Steps []string // one per attempt slot: done, now or empty
+	State string
+}
+
+func buildAutoPRView(d autoPRData) autoPRView {
+	v := autoPRView{autoPRData: d}
+	var dead []string
+	for _, r := range d.Repos {
+		v.Settled += r.Last24hSettled
+		v.Attempted += r.Last24hAttempted
+		v.QueueSum += r.QueueDepth
+		v.DeadSum += r.DeadletterCount
+		if r.DeadletterCount > 0 {
+			dead = append(dead, r.Name)
+		}
+		if r.LastError != "" {
+			v.Failing = append(v.Failing, r)
+		}
+	}
+	v.DeadRepos = strings.Join(dead, ", ")
+	for _, l := range d.ActiveLoops {
+		lv := autoPRLoopView{autoPRLoop: l, State: "waiting for the agent's fix"}
+		if l.Exhausted {
+			v.Exhausted++
+			lv.State = "exhausted, needs a person"
+		}
+		max := l.MaxAttempts
+		if max < l.AttemptCount {
+			max = l.AttemptCount
+		}
+		for i := 1; i <= max; i++ {
+			switch {
+			case i < l.AttemptCount:
+				lv.Steps = append(lv.Steps, "done")
+			case i == l.AttemptCount:
+				lv.Steps = append(lv.Steps, "now")
+			default:
+				lv.Steps = append(lv.Steps, "")
+			}
+		}
+		v.Loops = append(v.Loops, lv)
+	}
+	return v
+}
+
+func autoPROutcomePill(outcome string) string {
+	switch outcome {
+	case "settled", "resolved":
+		return "gw-pill-ok"
+	case "deadlettered", "dropped":
+		return "gw-pill-block"
+	case "queued":
+		return "gw-pill-warn"
+	}
+	return "gw-pill-off"
+}
+
+var autoPRTmpl = template.Must(template.New("autopr").Funcs(template.FuncMap{"icon": gwicons.HTML, "outcomePill": autoPROutcomePill}).Parse(`
+{{if not .HasAny}}
+<div class="gw-empty gw-ov-gap"><b>No repos configured yet.</b><br>Register a repo on <a href="/repos">Repos</a> and turn on its notifications under Setup; it then shows here with delivery stats and any open fix loops.</div>
+{{else}}
+<div class="gw-tiles gw-ov-gap">
+<div class="gw-tile{{if .Exhausted}} gw-tile-warn{{end}}"><span class="gw-tile-label">Open loops</span><span class="gw-tile-value">{{len .Loops}}</span><span class="gw-tile-sub">{{if .Exhausted}}{{.Exhausted}} exhausted, waiting on a person{{else}}PRs an agent is fixing{{end}}</span></div>
+<div class="gw-tile{{if .Attempted}}{{if eq .Settled .Attempted}} gw-tile-ok{{else}} gw-tile-warn{{end}}{{end}}"><span class="gw-tile-label">Comments settled</span><span class="gw-tile-value">{{if .Attempted}}{{.Settled}} / {{.Attempted}}{{else}}-{{end}}</span><span class="gw-tile-sub">last 24h</span></div>
+<div class="gw-tile"><span class="gw-tile-label">Queue</span><span class="gw-tile-value">{{.QueueSum}}</span><span class="gw-tile-sub">comments waiting to deliver</span></div>
+<div class="gw-tile{{if .DeadSum}} gw-tile-warn{{end}}"><span class="gw-tile-label">Deadletter</span><span class="gw-tile-value">{{.DeadSum}}</span><span class="gw-tile-sub">{{if .DeadRepos}}{{.DeadRepos}}{{else}}comments that gave up{{end}}</span></div>
+</div>
+{{if ne .ActiveTab "activity"}}{{range .Failing}}<div class="gw-callout gw-callout-warn gw-ov-gap">{{icon "warn"}}<div class="gw-grow"><b>{{.Name}}: comments are failing.</b> <code class="gw-apr-err">{{.LastError}}</code>{{if .LastErrorHint}}<div class="gw-muted">{{.LastErrorHint}}</div>{{end}}</div><a class="gw-btn gw-btn-sm" href="{{.EditURL}}">Setup</a></div>{{end}}{{end}}
+{{if eq .ActiveTab "repos"}}
+<div class="gw-panel gw-ov-gap"><div class="gw-panel-head"><h2>Repos</h2></div>
+<table class="gw-table"><thead><tr><th>Repo</th><th>Status</th><th>Webhook</th><th class="gw-num">Queue</th><th class="gw-num">Deadletter</th><th class="gw-num">Loops</th><th class="gw-num">24h settled</th><th></th></tr></thead><tbody>
+{{range .Repos}}<tr><td class="gw-name">{{.Name}}</td>
+<td>{{if .LastError}}<span class="gw-pill gw-pill-warn">failing</span>{{else if .NotificationOn}}<span class="gw-pill gw-pill-ok">enabled</span>{{else}}<span class="gw-pill gw-pill-off">off</span>{{end}}</td>
+<td>{{if .WebhookConfigured}}<code class="gw-apr-host">{{.WebhookURL}}</code>{{else}}<span class="gw-faint">-</span>{{end}}</td>
+<td class="gw-num">{{if gt .QueueDepth 0}}<span class="gw-cnt gw-cnt-warn">{{.QueueDepth}}</span>{{else}}<span class="gw-faint">0</span>{{end}}</td>
+<td class="gw-num">{{if gt .DeadletterCount 0}}<span class="gw-cnt gw-cnt-block">{{.DeadletterCount}}</span>{{else}}<span class="gw-faint">0</span>{{end}}</td>
+<td class="gw-num">{{if gt .ActiveLoopCount 0}}{{.ActiveLoopCount}}{{else}}<span class="gw-faint">0</span>{{end}}</td>
+<td class="gw-num" title="Left the delivery queue without being deadlettered. The gateway cannot confirm a comment was posted: a rejection on a ref with no open PR skips the comment step and settles the same way.">{{.Last24hSettled}}{{if gt .Last24hAttempted 0}} / {{.Last24hAttempted}}{{end}}</td>
+<td class="gw-actions"><a class="gw-btn gw-btn-sm gw-btn-ghost" href="{{.EditURL}}">Edit</a>{{if and $.AllowEdits (or (gt .QueueDepth 0) (gt .DeadletterCount 0))}}<form hx-post="/auto-pr/retry" hx-headers='{"X-CSRF-Token":"{{$.CSRFToken}}"}' hx-confirm="Retry pending comment deliveries for {{.Name}}? Resets the retry backoff and re-queues any deadlettered comments so they deliver on the next poll."><input type="hidden" name="repo" value="{{.Name}}"><button type="submit" class="gw-btn gw-btn-sm" title="Reset the retry backoff and re-queue deadlettered comments">Retry now</button></form>{{end}}</td></tr>
+{{end}}</tbody></table></div>
+{{else if eq .ActiveTab "activity"}}
+<div class="gw-panel gw-ov-gap"><div class="gw-panel-head"><h2>Recent activity</h2><span class="gw-spacer"></span><span class="gw-muted">last 24h</span></div>
+{{if .RecentActivity}}<table class="gw-table"><thead><tr><th>Time</th><th>Repo</th><th>Ref</th><th>Outcome</th><th>Frame</th><th></th></tr></thead><tbody>
+{{range .RecentActivity}}<tr><td><time class="gw-ts gw-ts-t" datetime="{{.Time.UTC.Format "2006-01-02T15:04:05Z"}}">{{.Time.UTC.Format "15:04"}}Z</time></td><td class="gw-name">{{.Repo}}</td><td><code>{{.Ref}}</code></td><td><span class="gw-pill gw-pill-plain {{outcomePill .Outcome}}">{{.Outcome}}</span></td><td>{{if .FrameID}}<code>{{.FrameID}}</code>{{end}}</td><td class="gw-actions"><a class="gw-btn gw-btn-sm gw-btn-ghost" href="{{.EventLink}}">View in feed</a></td></tr>
+{{end}}</tbody></table>{{else}}<div class="gw-panel-body"><div class="gw-empty">No notification activity in the last 24 hours. A rejected push that fires a webhook or PR comment shows here.</div></div>{{end}}</div>
+{{else}}
+<div class="gw-panel gw-ov-gap"><div class="gw-panel-head"><h2>Open loops</h2><span class="gw-muted">each step is one attempt</span><span class="gw-spacer"></span>{{if .Loops}}<input type="search" class="gw-input gw-apr-q" id="autopr-loop-filter" placeholder="Filter by repo or PR #" autocomplete="off" aria-label="filter loops"><span class="gw-faint" id="autopr-loop-count">{{len .Loops}} loop{{if ne (len .Loops) 1}}s{{end}}</span>{{end}}</div>
+{{if .Loops}}<table class="gw-table" id="autopr-loop-list"><thead><tr><th>Pull request</th><th>Attempt</th><th>Talking to</th><th>State</th><th></th></tr></thead><tbody>
+{{range .Loops}}<tr class="gw-apr-loop" data-repo="{{.Repo}}" data-pr="{{.PRNumber}}"><td><b>{{.Repo}}</b> <span class="gw-tag">PR #{{.PRNumber}}</span></td>
+<td><span class="gw-steps">{{range .Steps}}<i class="{{.}}"></i>{{end}}</span> <span class="gw-muted">{{.AttemptCount}}/{{.MaxAttempts}}</span></td>
+<td>{{if .CurrentBot}}<code>{{.CurrentBot}}</code>{{else}}<span class="gw-faint">-</span>{{end}}</td>
+<td>{{if .Exhausted}}<span class="gw-pill gw-pill-warn" title="No more bot mentions on this PR until it is reset">exhausted</span> {{end}}<span class="gw-muted">{{.State}}</span></td>
+<td class="gw-actions">{{if .StickyURL}}<a class="gw-btn gw-btn-sm gw-btn-ghost" href="{{.StickyURL}}">View PR</a>{{end}}{{if $.AllowEdits}}<form hx-post="{{.ResetURL}}" hx-headers='{"X-CSRF-Token":"{{$.CSRFToken}}"}' hx-confirm="Reset loop state for {{.Repo}} PR #{{.PRNumber}}? This deletes the per-PR state file."><button type="submit" class="gw-btn gw-btn-sm gw-btn-ghost">Reset</button></form>{{end}}</td></tr>
+{{end}}</tbody></table>
+<script>
+(function(){
+  var box=document.getElementById('autopr-loop-filter');
+  if(!box)return;
+  box.addEventListener('input',function(){
+    var q=(box.value||'').toLowerCase().trim();
+    var rows=document.querySelectorAll('#autopr-loop-list tr.gw-apr-loop');
+    var shown=0;
+    rows.forEach(function(el){
+      var repo=(el.dataset.repo||'').toLowerCase(), pr=String(el.dataset.pr||'');
+      var match=!q||repo.indexOf(q)!==-1||pr.indexOf(q)!==-1||('#'+pr).indexOf(q)!==-1;
+      el.style.display=match?'':'none';
+      if(match)shown++;
+    });
+    var c=document.getElementById('autopr-loop-count');
+    if(c)c.textContent=shown+' of '+rows.length+' shown';
+  });
+})();
+</script>
+{{else}}<div class="gw-panel-body"><div class="gw-empty">No open fix loops. When the gateway rejects a push that has an open PR, the PR shows here while the agent works on a fix.</div></div>{{end}}</div>
+{{end}}
 {{end}}
 `))
 
 // renderAutoPR writes the /auto-pr body fragment into w (no shell chrome).
 // Exposed for tests; the HTTP handler wraps the same render in the gateway shell.
 func renderAutoPR(w *bytes.Buffer, data autoPRData) error {
-	return autoPRTmpl.Execute(w, data)
+	return autoPRTmpl.Execute(w, buildAutoPRView(data))
 }
 
 // autoPRTabStrip renders the four-tab header used by all Auto-PR sub-pages.
@@ -506,12 +537,12 @@ func (d *autoPRData) filterRepo(repo string) {
 	d.Repos, d.ActiveLoops, d.RecentActivity = repos, loops, events
 }
 
-func autoPRTabStrip(activeTab, repoQuery string) string {
+func autoPRTabStrip(activeTab, repoQuery string, loops int) string {
 	cls := func(t string) string {
 		if t == activeTab {
-			return "autopr-tab active"
+			return ` class="active"`
 		}
-		return "autopr-tab"
+		return ""
 	}
 	setupHref, repoArg := "/auto-pr/config", ""
 	if repoQuery != "" {
@@ -529,11 +560,16 @@ func autoPRTabStrip(activeTab, repoQuery string) string {
 		}
 		return "/auto-pr?tab=" + tab + "&amp;" + repoArg
 	}
-	return `<nav class="autopr-tabs autopr-tabs-flush">
-<a href="` + link("") + `" class="` + cls("dashboard") + `">Dashboard</a>
-<a href="` + link("repos") + `" class="` + cls("repos") + `">Repos</a>
-<a href="` + link("activity") + `" class="` + cls("activity") + `">Activity</a>
-<a href="` + setupHref + `" class="` + cls("setup") + `">Setup</a>
+	n := ""
+	if loops >= 0 {
+		n = ` <span class="gw-faint">` + strconv.Itoa(loops) + `</span>`
+	}
+	return `<div class="gw-ov-head"><h1>Auto-PR</h1><span class="gw-muted">a rejected push on a PR branch gets a comment that asks the agent to fix it</span></div>
+<nav class="gw-tabs gw-apr-tabs">
+<a href="` + link("") + `"` + cls("dashboard") + `>Loops` + n + `</a>
+<a href="` + link("repos") + `"` + cls("repos") + `>Repos</a>
+<a href="` + link("activity") + `"` + cls("activity") + `>Activity</a>
+<a href="` + setupHref + `"` + cls("setup") + `>Setup</a>
 </nav>`
 }
 
@@ -558,13 +594,14 @@ func autoPRHandler(policyRoot string, allowEdits bool, csrfToken func() string) 
 		data.AllowEdits = allowEdits
 		data.CSRFToken = csrfToken()
 		var body bytes.Buffer
-		body.WriteString(autoPRTabStrip(tab, repo))
+		body.WriteString(autoPRTabStrip(tab, repo, len(data.ActiveLoops)))
 		if err := renderAutoPR(&body, data); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 		renderGwShell(w, gwLayout{
-			Title:   "gateway: Auto-PR",
+			Title:   "Auto-PR",
+			V2:      true,
 			Chrome:  buildChrome("auto-pr", repo, policyRoot),
 			Content: template.HTML(body.String()),
 		})
@@ -643,7 +680,7 @@ func autoPRSetupHandler(policyRoot string, allowEdits bool, csrfToken func() str
 		saveOK := r.URL.Query().Get("notifrail") == "saved"
 
 		var body bytes.Buffer
-		body.WriteString(autoPRTabStrip("setup", repo))
+		body.WriteString(autoPRTabStrip("setup", repo, -1))
 
 		repos := listConfiguredRepos(policyRoot)
 		// Active repo dropdown - same shape as /policy. Always rendered, even
