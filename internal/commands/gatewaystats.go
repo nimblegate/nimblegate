@@ -95,7 +95,7 @@ func statsTabStrip(activeTab, repo, window string, recurring int) template.HTML 
 		if window != "" {
 			v.Set("window", window)
 		}
-		return "/stats?" + v.Encode()
+		return "/stats?" + html.EscapeString(v.Encode())
 	}
 	return template.HTML(`<nav class="gw-tabs gw-stats-tabs">` +
 		`<a href="` + link("time-saved") + `"` + cls("time-saved") + `>Time saved</a>` +
