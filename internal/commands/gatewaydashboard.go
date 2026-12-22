@@ -299,6 +299,7 @@ func gatewayDashboard(args []string) int {
 	mux.HandleFunc("/help", help.Handler())
 	mux.HandleFunc("/static/htmx.min.js", serveHtmx)
 	mux.HandleFunc("/static/gwshell.js", serveGwShellJS)
+	mux.HandleFunc("/static/gw.css", serveGwCSS)
 	mux.HandleFunc("/static/favicon.svg", serveFavicon)
 	mux.HandleFunc("/favicon.ico", serveFavicon)
 

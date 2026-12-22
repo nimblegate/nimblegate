@@ -109,12 +109,12 @@ func TestTopBarHasNoLicenseBadge(t *testing.T) {
 }
 
 // TestLocalDashboardUnaffected guards the invariant that the gateway shell CSS
-// lives only in gwShellStyle, never in the shared dashStyle (which the local
+// lives only in gwShellCSS (static/gw.css), never in the shared dashStyle (which the local
 // `nimblegate dashboard` also renders). If a future edit moves shell CSS into
 // dashStyle, this fails.
 func TestLocalDashboardUnaffected(t *testing.T) {
 	if strings.Contains(dashStyle, "gw-shell") || strings.Contains(dashStyle, "gw-rail") {
-		t.Fatalf("gateway shell CSS leaked into the shared dashStyle: keep it in gwShellStyle")
+		t.Fatalf("gateway shell CSS leaked into the shared dashStyle: keep it in static/gw.css")
 	}
 	if !strings.Contains(dashStyle, "header{padding") {
 		t.Errorf("dashStyle header rule unexpectedly changed")
@@ -138,5 +138,40 @@ func TestInlineSVGsCarryIntrinsicSize(t *testing.T) {
 				t.Errorf("%s: svg without intrinsic size: %s", page, s)
 			}
 		}
+	}
+}
+
+// The shell links the stylesheet instead of inlining it, and the stylesheet
+// carries every part the pages used to inline, in that order.
+func TestGwStylesheetServed(t *testing.T) {
+	rec := httptest.NewRecorder()
+	renderGwShell(rec, gwLayout{Title: "t"})
+	page := rec.Body.String()
+	if !strings.Contains(page, `<link rel="stylesheet" href="/static/gw.css">`) {
+		t.Fatal("page does not link /static/gw.css")
+	}
+	if strings.Contains(page, ".gw-shell{") {
+		t.Fatal("shell CSS is still inlined in the page")
+	}
+	css := string(gwStylesheet)
+	iDash, iShell, iHour, iDay := strings.Index(css, "header{padding"), strings.Index(css, ".gw-shell{"), strings.Index(css, ".gw-tc-0{"), strings.Index(css, ".gw-dc-0{")
+	if iDash < 0 || iShell < iDash || iHour < iShell || iDay < iHour {
+		t.Fatalf("stylesheet parts missing or out of order: %d %d %d %d", iDash, iShell, iHour, iDay)
+	}
+	if strings.Contains(css, "<style>") || strings.Contains(css, "</style>") {
+		t.Fatal("stylesheet still carries <style> tags")
+	}
+
+	rec = httptest.NewRecorder()
+	serveGwCSS(rec, httptest.NewRequest("GET", "/static/gw.css", nil))
+	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/css") || rec.Body.String() != css {
+		t.Fatalf("serve: code %d type %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	req := httptest.NewRequest("GET", "/static/gw.css", nil)
+	req.Header.Set("If-None-Match", rec.Header().Get("ETag"))
+	rec = httptest.NewRecorder()
+	serveGwCSS(rec, req)
+	if rec.Code != 304 || rec.Body.Len() != 0 {
+		t.Fatalf("revalidation: want 304 with no body, got %d", rec.Code)
 	}
 }
