@@ -1076,3 +1076,8 @@ a.gw-tile:hover{border-color:var(--gw-line-strong);text-decoration:none}
 .gw-content.gw-v2 .sev-error,.gw-content.gw-v2 .sev-warn{color:var(--gw-warn-text)}
 .gw-content.gw-v2 .report-note{border-left-color:var(--gw-warn-text)}
 .gw-content.gw-v2 .report-err{color:var(--gw-block-text);margin:0}
+
+/* Overlaps. */
+.gw-content td.gw-ovl-refs{white-space:nowrap;font-family:var(--gw-mono);font-size:var(--gw-fs-xs)}
+.gw-content span.gw-tag.gw-ovl-file{margin:0 4px 4px 0}
+.gw-content table.gw-table td>time{white-space:nowrap}

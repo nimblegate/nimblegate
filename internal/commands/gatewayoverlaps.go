@@ -66,38 +66,37 @@ var overlapsTmpl = func() *template.Template {
 		},
 	})
 	template.Must(t.New("chip").Parse(`{{if .URL}} <a class="gw-sha" href="{{.URL}}" target="_blank" rel="noopener" title="open commit {{.SHA}} upstream">{{sha .SHA}}</a>{{else if .SHA}} <span class="gw-sha" data-copy="{{.SHA}}" title="commit {{.SHA}} - click to copy">{{sha .SHA}}</span>{{end}}`))
-	template.Must(t.New("content").Parse(`<section>
-<h2 class="gw-pagehead">Overlaps</h2>
-<p class="gw-pagedesc">Open branches that change the same files, so parallel agents find out before their work collides at merge time. Enforce-mode repos only; branches with no commit in 14 days are ignored.</p>
-<div class="frame">
-{{if .Notice}}<div class="warn">{{icon "warn"}} {{.Notice}}</div>{{end}}
-<form class="gw-filters" method="get" action="/overlaps">
-  <select name="repo" data-overlaps-repo onchange="this.form.submit()">
+	template.Must(t.New("files").Parse(`{{range .}}<span class="gw-tag gw-ovl-file">{{.}}</span>{{end}}`))
+	template.Must(t.New("content").Parse(`<div class="gw-ov-head"><h1>Overlaps</h1><span class="gw-muted">{{len .Live}} now · {{len .History}} recorded</span></div>
+<p class="gw-ov-note">Open branches that change the same files, so parallel agents find out before their work collides at merge time. Enforce-mode repos only; branches with no commit in 14 days are ignored.</p>
+{{if .Notice}}<div class="gw-callout gw-callout-warn gw-ov-gap">{{icon "warn"}}<div class="gw-grow">{{.Notice}}</div></div>{{end}}
+<form class="gw-filterbar" method="get" action="/overlaps">
+  <select class="gw-input gw-ev-repo" name="repo" data-overlaps-repo onchange="this.form.submit()" aria-label="repo">
     <option value="">all repos</option>
     {{$cur := .Repo}}{{range .Repos}}<option value="{{.}}"{{if eq . $cur}} selected{{end}}>{{.}}</option>{{end}}
   </select>
 </form>
-<h3 class="gw-section-head">Now</h3>
-{{range .LiveErrors}}<div class="warn">{{icon "warn"}} {{.}}</div>{{end}}
+{{range .LiveErrors}}<div class="gw-callout gw-callout-warn gw-ov-gap">{{icon "warn"}}<div class="gw-grow">{{.}}</div></div>{{end}}
+<div class="gw-panel gw-ov-gap"><div class="gw-panel-head"><h2>Now</h2><span class="gw-muted">open branches checked live{{if .Checked}} in {{.Checked}} enforce-mode repo(s){{end}}</span></div>
 {{if .Live}}
-<table class="fr" id="overlaps-live">
-<thead><tr><td class="k">repo</td><td class="k">branches</td><td class="k">shared files</td></tr></thead>
+<table class="gw-table" id="overlaps-live">
+<thead><tr><th>Repo</th><th>Branches</th><th>Shared files</th></tr></thead>
 <tbody>
-{{range .Live}}<tr><td class="k">{{.Repo}}</td><td>{{short .Overlap.Ref}}{{template "chip" .Mine}} &harr; {{short .Overlap.OtherRef}}{{template "chip" .Other}}</td><td>{{join .Overlap.Files ", "}}</td></tr>
+{{range .Live}}<tr><td class="gw-name">{{.Repo}}</td><td class="gw-ovl-refs">{{short .Overlap.Ref}}{{template "chip" .Mine}} <span class="gw-faint">&harr;</span> {{short .Overlap.OtherRef}}{{template "chip" .Other}}</td><td>{{template "files" .Overlap.Files}}</td></tr>
 {{end}}</tbody>
 </table>
-{{else}}<div class="sub">{{if .Checked}}No open branches share files right now.{{else}}No enforce-mode repo to check.{{end}}</div>{{end}}
-<h3 class="gw-section-head">Recorded on push</h3>
-{{if .History}}
-<table class="fr" id="overlaps-history">
-<thead><tr><td class="k">time</td><td class="k">repo</td><td class="k">pushed</td><td class="k">overlaps with</td><td class="k">shared files</td></tr></thead>
-<tbody>
-{{range .History}}<tr><td class="loc"><time class="gw-ts gw-tc-{{.Hour}}" datetime="{{.TimeAttr}}">{{.TimeStr}}</time></td><td class="k">{{.Repo}}</td><td>{{short .Overlap.Ref}}{{template "chip" .Mine}}</td><td>{{short .Overlap.OtherRef}}{{template "chip" .Other}}</td><td>{{join .Overlap.Files ", "}}</td></tr>
-{{end}}</tbody>
-</table>
-{{else}}<div class="sub">No overlaps recorded yet.</div>{{end}}
+{{else}}<div class="gw-panel-body"><div class="gw-empty">{{if .Checked}}No open branches share files right now.{{else}}No enforce-mode repo to check.{{end}}</div></div>{{end}}
 </div>
-</section>`))
+<div class="gw-panel gw-ov-gap"><div class="gw-panel-head"><h2>Recorded on push</h2><span class="gw-muted">what the gate saw when each push arrived</span></div>
+{{if .History}}
+<table class="gw-table" id="overlaps-history">
+<thead><tr><th>Time</th><th>Repo</th><th>Pushed</th><th>Overlaps with</th><th>Shared files</th></tr></thead>
+<tbody>
+{{range .History}}<tr><td><time class="gw-ts gw-tc-{{.Hour}}" datetime="{{.TimeAttr}}">{{.TimeStr}}</time></td><td class="gw-name">{{.Repo}}</td><td class="gw-ovl-refs">{{short .Overlap.Ref}}{{template "chip" .Mine}}</td><td class="gw-ovl-refs">{{short .Overlap.OtherRef}}{{template "chip" .Other}}</td><td>{{template "files" .Overlap.Files}}</td></tr>
+{{end}}</tbody>
+</table>
+{{else}}<div class="gw-panel-body"><div class="gw-empty">No overlaps recorded yet.</div></div>{{end}}
+</div>`))
 	return t
 }()
 
@@ -172,6 +171,6 @@ func serveGatewayOverlaps(policyRoot, reposRoot string) http.HandlerFunc {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		renderGwShell(w, gwLayout{Title: "overlaps: gateway", Chrome: buildChrome("overlaps", repo, policyRoot), Content: template.HTML(buf.String())})
+		renderGwShell(w, gwLayout{Title: "Overlaps", V2: true, Chrome: buildChrome("overlaps", repo, policyRoot), Content: template.HTML(buf.String())})
 	}
 }
