@@ -1037,3 +1037,12 @@ a.gw-tile:hover{border-color:var(--gw-line-strong);text-decoration:none}
 .gw-content label.gw-ev-show select.gw-input{width:80px}
 .gw-content input.gw-input.gw-ev-q{width:220px}
 .gw-content table.gw-evtable td>time{white-space:nowrap}
+
+/* SSH keys. */
+.gw-content code.gw-keyfp{font-size:var(--gw-fs-xs);overflow-wrap:anywhere}
+.gw-content .gw-keytable div.gw-key-weak{margin-top:4px;font-size:var(--gw-fs-xs);color:var(--gw-warn-text)}
+.gw-content textarea.gw-input.gw-keyarea{height:auto;padding:var(--gw-sp-2);font-family:var(--gw-mono);font-size:var(--gw-fs-sm)}
+.gw-keynote{margin:0;font-size:var(--gw-fs-xs)}
+.gw-content pre.gw-keypre{margin:var(--gw-sp-2) 0;padding:var(--gw-sp-2) var(--gw-sp-3);background:var(--gw-bg-input);border:1px solid var(--gw-border-subtle);border-radius:var(--gw-r-sm);font:var(--gw-fs-xs)/1.5 var(--gw-mono);overflow-x:auto}
+.gw-grant-form{display:flex;flex-wrap:wrap;gap:var(--gw-sp-3);align-items:flex-end}
+.gw-content .gw-grant-form label.gw-field{min-width:180px;flex:1}

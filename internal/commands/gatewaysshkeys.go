@@ -461,7 +461,8 @@ func renderSshKeysPage(w http.ResponseWriter, d sshKeysPageData) {
 		return
 	}
 	renderGwShell(w, gwLayout{
-		Title:     "ssh keys : gateway",
+		Title:     "SSH keys",
+		V2:        true,
 		CSRFToken: d.CSRFToken,
 		Chrome:    d.Chrome,
 		Content:   template.HTML(body.String()),
@@ -471,102 +472,81 @@ func renderSshKeysPage(w http.ResponseWriter, d sshKeysPageData) {
 var sshKeysContentTmpl = func() *template.Template {
 	t := template.New("sshkeys").Funcs(template.FuncMap{"icon": gwicons.HTML})
 	template.Must(t.New("content").Parse(`
-<div class="gw-sshkeys">
-  <h2 class="gw-pagehead">SSH keys</h2>
-  <p class="gw-pagedesc">
-    Keys authorized to push to the gateway over SSH: <code>ssh://git@&lt;host&gt;:2222/~/&lt;repo&gt;.git</code> on the Docker image, <code>ssh://git@&lt;host&gt;/srv/gateway/repos/&lt;repo&gt;.git</code> on a bare-metal install. Stored on the persistent ssh volume; sshd reads this file directly so revocation is instant.
-  </p>
+<div class="gw-ov-head"><h1>SSH keys</h1>{{with .Keys}}<span class="gw-muted">{{len .}} authorized</span>{{end}}</div>
+<p class="gw-ov-note">Keys authorized to push to the gateway over SSH: <code>ssh://git@&lt;host&gt;:2222/~/&lt;repo&gt;.git</code> on the Docker image, <code>ssh://git@&lt;host&gt;/srv/gateway/repos/&lt;repo&gt;.git</code> on a bare-metal install. sshd reads the key file directly, so removing a key takes effect at once.</p>
 
-  {{if .Kex.Probed}}{{if .Kex.PQOnly}}<p class="gw-kex-ok" style="margin:0 0 14px;font-size:13px;color:var(--gw-text-soft)">{{icon "accept"}} Connections use post-quantum key exchange only ({{index .Kex.PQ 0}}).</p>{{else}}<div class="gw-kex-warn" style="margin:0 0 14px;padding:9px 12px;background:var(--gw-warn-bg);border:1px solid var(--gw-warn-text);color:var(--gw-warn-text);border-radius:6px;font-size:13px">{{icon "warn"}} {{if .Kex.PQ}}Old SSH clients can still connect without post-quantum key exchange ({{range $i, $k := .Kex.Classic}}{{if $i}}, {{end}}{{$k}}{{end}}).{{else}}This sshd has no post-quantum key exchange: recorded push sessions could be decrypted later.{{end}} Fix: {{.KexFix}}.</div>{{end}}{{end}}
+{{if .Kex.Probed}}{{if .Kex.PQOnly}}<div class="gw-callout gw-callout-ok gw-ov-gap gw-kex-ok">{{icon "accept"}}<div class="gw-grow">Connections use post-quantum key exchange only ({{index .Kex.PQ 0}}).</div></div>{{else}}<div class="gw-callout gw-callout-warn gw-ov-gap gw-kex-warn">{{icon "warn"}}<div class="gw-grow">{{if .Kex.PQ}}Old SSH clients can still connect without post-quantum key exchange ({{range $i, $k := .Kex.Classic}}{{if $i}}, {{end}}{{$k}}{{end}}).{{else}}This sshd has no post-quantum key exchange: recorded push sessions could be decrypted later.{{end}} <span class="gw-muted">Fix: {{.KexFix}}.</span></div></div>{{end}}{{end}}
 
-  {{if .Error}}<div class="gw-sshkey-error" style="margin:0 0 14px;padding:9px 12px;background:var(--gw-error-bg);border:1px solid var(--gw-block-border);color:var(--gw-error-text);border-radius:6px;font-size:13px">{{icon "warn"}} {{.Error}}</div>{{end}}
+{{if .Error}}<div class="gw-callout gw-callout-block gw-ov-gap gw-sshkey-error">{{icon "warn"}}<div class="gw-grow">{{.Error}}</div></div>{{end}}
 
-  {{if .Keys}}
-  <table class="fr" style="margin:0 0 18px;width:100%;border-collapse:collapse">
-    <thead><tr style="border-bottom:1px solid var(--gw-border);color:var(--gw-text-muted);text-align:left;font-size:12px">
-      <th style="padding:6px 8px">Type</th>
-      <th style="padding:6px 8px">Fingerprint (SHA256)</th>
-      <th style="padding:6px 8px">Comment</th>
-      {{if .AllowEdits}}<th style="padding:6px 8px;width:80px"></th>{{end}}
-    </tr></thead>
+{{if .Keys}}
+<div class="gw-panel gw-ov-gap"><table class="gw-table gw-keytable">
+  <thead><tr><th>Type</th><th>Fingerprint (SHA256)</th><th>Comment</th>{{if .AllowEdits}}<th></th>{{end}}</tr></thead>
+  <tbody>
+  {{range .Keys}}
+    <tr>
+      <td><span class="gw-tag">{{.Type}}</span>{{if .Weak}}<div class="gw-key-weak">{{icon "warn"}} {{.Weak}}: replace it with <code>ssh-keygen -t ed25519</code></div>{{end}}</td>
+      <td><code class="gw-keyfp">{{.Fingerprint}}</code></td>
+      <td>{{if .Comment}}{{.Comment}}{{else}}<span class="gw-faint">-</span>{{end}}</td>
+      {{if $.AllowEdits}}<td class="gw-actions">
+        <form hx-post="/ssh-keys/delete" hx-headers='{"X-CSRF-Token":"{{$.CSRFToken}}"}' hx-encoding="application/x-www-form-urlencoded" hx-confirm="Remove this key? Devs using it will lose push access.">
+          <input type="hidden" name="fingerprint" value="{{.Fingerprint}}">
+          <button type="submit" class="gw-btn gw-btn-sm gw-btn-danger">Remove</button>
+        </form>
+      </td>{{end}}
+    </tr>
+  {{end}}
+  </tbody>
+</table></div>
+{{else}}
+<div class="gw-empty gw-ov-gap">No SSH keys authorized yet. {{if .AllowEdits}}Paste a public key below to start accepting git pushes.{{else}}Restart the dashboard with <code>--allow-edits</code> to add keys here.{{end}}</div>
+{{end}}
+
+{{if .AllowEdits}}
+<div class="gw-panel gw-ov-gap gw-add-key"><div class="gw-panel-head"><h2>Add a public key</h2></div><div class="gw-panel-body">
+  <form class="gw-stack" hx-post="/ssh-keys/add" hx-headers='{"X-CSRF-Token":"{{.CSRFToken}}"}' hx-encoding="application/x-www-form-urlencoded" hx-target="body" hx-swap="outerHTML">
+    <label class="gw-field"><span>Paste a public key: one line, like <code>ssh-ed25519 AAAA… name@host</code></span>
+      <textarea class="gw-input gw-keyarea" name="pubkey" rows="3" required placeholder="ssh-ed25519 AAAAC3Nz… alice@laptop"></textarea></label>
+    <div><button type="submit" class="gw-btn gw-btn-primary">Authorize key</button></div>
+    <p class="gw-faint gw-keynote">The key is stored in plain text on the ssh volume; sshd reads it on every connection attempt.</p>
+    <p class="gw-faint gw-keynote gw-key-pqnote">ed25519 is the recommended key type. OpenSSH has no post-quantum key type yet; the session itself is protected by the key exchange above. When a post-quantum key type ships, this page will flag older keys.</p>
+    <details class="gw-nr-fold"><summary>Don&#39;t have an SSH key yet? Run these on your machine.</summary><pre class="gw-keypre"><code>ssh-keygen -t ed25519 -C &quot;you@example.com&quot;
+cat ~/.ssh/id_ed25519.pub</code></pre><p class="gw-muted gw-keynote">Press Enter at each prompt to accept the defaults; pick a passphrase or leave blank. Paste the <code>cat</code> output above. The private half (<code>~/.ssh/id_ed25519</code>, no <code>.pub</code>) stays on your machine. Never paste it anywhere.</p></details>
+  </form>
+</div></div>
+{{end}}
+
+{{if .Scoped}}
+<div class="gw-panel gw-ov-gap gw-scoped-access"><div class="gw-panel-head"><h2>Repo access (scoped)</h2><span class="gw-muted">each key reaches only the repos granted here; a key with no grant reaches nothing</span></div>
+  {{if .Grants}}
+  <table class="gw-table">
+    <thead><tr><th>Repo</th><th>Key</th><th>Access</th>{{if .AllowEdits}}<th></th>{{end}}</tr></thead>
     <tbody>
-    {{range .Keys}}
-      <tr style="border-bottom:1px solid var(--gw-border-subtle)">
-        <td style="padding:8px;font-family:ui-monospace,monospace;font-size:12px;color:var(--gw-text-soft)">{{.Type}}{{if .Weak}}<div class="gw-key-weak" style="margin-top:4px;font-family:inherit;color:var(--gw-warn-text)">{{icon "warn"}} {{.Weak}}: replace it with <code>ssh-keygen -t ed25519</code></div>{{end}}</td>
-        <td style="padding:8px;font-family:ui-monospace,monospace;font-size:12px;color:var(--gw-text-soft);word-break:break-all">{{.Fingerprint}}</td>
-        <td style="padding:8px;font-size:13px;color:var(--gw-text-soft)">{{if .Comment}}{{.Comment}}{{else}}<span class="sub" style="color:var(--gw-text-fainter)">-</span>{{end}}</td>
-        {{if $.AllowEdits}}
-        <td style="padding:8px">
-          <form hx-post="/ssh-keys/delete" hx-headers='{"X-CSRF-Token":"{{$.CSRFToken}}"}' hx-encoding="application/x-www-form-urlencoded" hx-confirm="Remove this key? Devs using it will lose push access." style="display:inline">
-            <input type="hidden" name="fingerprint" value="{{.Fingerprint}}">
-            <button type="submit" style="background:none;border:1px solid var(--gw-danger-border);color:var(--gw-danger-text);padding:4px 10px;border-radius:4px;cursor:pointer;font:inherit;font-size:12px">Remove</button>
+    {{range .Grants}}
+      <tr><td class="gw-name">{{.Repo}}</td><td>{{if .KeyComment}}{{.KeyComment}} {{end}}<code class="gw-keyfp">{{.KeyFP}}</code></td><td><span class="gw-tag">{{.Access}}</span></td>
+        {{if $.AllowEdits}}<td class="gw-actions">
+          <form hx-post="/ssh-keys/revoke" hx-headers='{"X-CSRF-Token":"{{$.CSRFToken}}"}' hx-encoding="application/x-www-form-urlencoded">
+            <input type="hidden" name="repo" value="{{.Repo}}"><input type="hidden" name="fingerprint" value="{{.KeyFP}}">
+            <button type="submit" class="gw-btn gw-btn-sm gw-btn-danger">Revoke</button>
           </form>
-        </td>
-        {{end}}
+        </td>{{end}}
       </tr>
     {{end}}
     </tbody>
   </table>
-  {{else}}
-  <div style="margin:0 0 18px;padding:18px;background:var(--gw-bg-panel);border:1px dashed var(--gw-border);color:var(--gw-text-muted);border-radius:6px;font-size:13px">
-    No SSH keys authorized yet. {{if .AllowEdits}}Paste a public key below to start accepting git pushes.{{else}}Restart the dashboard with <code>--allow-edits</code> to add keys here.{{end}}
-  </div>
-  {{end}}
-
+  {{else}}<div class="gw-panel-body"><div class="gw-empty">No grants yet. No key can reach any repo. Grant access below.</div></div>{{end}}
   {{if .AllowEdits}}
-  <details class="frame gw-add-key" open style="margin:0 0 18px;padding:14px;background:var(--gw-bg-panel);border:1px solid var(--gw-border);border-radius:6px">
-    <summary style="cursor:pointer;color:var(--gw-text);font-weight:600">+ Add a public key</summary>
-    <form hx-post="/ssh-keys/add" hx-headers='{"X-CSRF-Token":"{{.CSRFToken}}"}' hx-encoding="application/x-www-form-urlencoded" hx-target="body" hx-swap="outerHTML" style="margin-top:12px">
-      <label style="display:block;color:var(--gw-text-soft);font-size:13px;margin-bottom:6px">
-        Paste a single SSH public key line (e.g. <code>ssh-ed25519 AAAA… name@host</code>):
-      </label>
-      <textarea name="pubkey" rows="3" required style="width:100%;background:var(--gw-bg-input);color:var(--gw-text);border:1px solid var(--gw-border);border-radius:4px;padding:8px;font:inherit;font-family:ui-monospace,monospace;font-size:12px;box-sizing:border-box" placeholder="ssh-ed25519 AAAAC3Nz… alice@laptop"></textarea>
-      <div style="margin-top:10px"><button type="submit" style="background:var(--gw-ok-bg);color:var(--gw-text);border:1px solid var(--gw-ok-border);padding:7px 14px;border-radius:4px;cursor:pointer;font:inherit">Authorize key</button></div>
-      <p class="sub" style="color:var(--gw-text-fainter);font-size:12px;margin:8px 0 0">The key is stored in plain text on the ssh volume; sshd reads it on every connection attempt.</p>
-      <p class="sub gw-key-pqnote" style="color:var(--gw-text-fainter);font-size:12px;margin:6px 0 0">ed25519 is the recommended key type. OpenSSH has no post-quantum key type yet; the session itself is protected by the key exchange above. When a post-quantum key type ships, this page will flag older keys.</p>
-      <details style="margin-top:14px;font-size:12px;color:var(--gw-text-muted);border-top:1px dashed var(--gw-border);padding-top:10px"><summary style="cursor:pointer;color:var(--gw-text-soft)">Don&#39;t have an SSH key yet? Run these on your machine.</summary><pre style="background:var(--gw-bg-input);color:var(--gw-text);border:1px solid var(--gw-border);border-radius:4px;padding:10px;margin:8px 0 4px;font-size:12px;line-height:1.45;overflow-x:auto"><code>ssh-keygen -t ed25519 -C &quot;you@example.com&quot;
-cat ~/.ssh/id_ed25519.pub</code></pre><p style="margin:6px 0 0">Press Enter at each prompt to accept the defaults; pick a passphrase or leave blank. Paste the <code>cat</code> output above. The private half (<code>~/.ssh/id_ed25519</code>, no <code>.pub</code>) stays on your machine. Never paste it anywhere.</p></details>
-    </form>
-  </details>
-  {{end}}
-
-  {{if .Scoped}}
-  <div class="gw-scoped-access" style="margin:18px 0 0;padding:14px;background:var(--gw-bg-panel);border:1px solid var(--gw-border);border-radius:6px">
-    <h3 style="margin:0 0 6px;color:var(--gw-text)">Repo access (scoped)</h3>
-    <p class="sub" style="color:var(--gw-text-muted);font-size:13px;margin:0 0 12px">Scoped access is on. Each key may reach only the repos granted here. A key with no grant can reach nothing.</p>
-    {{if .Grants}}
-    <table class="fr" style="width:100%;border-collapse:collapse;margin:0 0 14px">
-      <thead><tr style="border-bottom:1px solid var(--gw-border);color:var(--gw-text-muted);text-align:left;font-size:12px">
-        <th style="padding:6px 8px">Repo</th><th style="padding:6px 8px">Key</th><th style="padding:6px 8px">Access</th>{{if .AllowEdits}}<th style="padding:6px 8px;width:80px"></th>{{end}}
-      </tr></thead>
-      <tbody>
-      {{range .Grants}}
-        <tr style="border-bottom:1px solid var(--gw-border-subtle)">
-          <td style="padding:8px;font-size:13px;color:var(--gw-text-soft)">{{.Repo}}</td>
-          <td style="padding:8px;font-family:ui-monospace,monospace;font-size:12px;color:var(--gw-text-soft);word-break:break-all">{{if .KeyComment}}{{.KeyComment}} {{end}}{{.KeyFP}}</td>
-          <td style="padding:8px;font-size:13px;color:var(--gw-text-soft)">{{.Access}}</td>
-          {{if $.AllowEdits}}<td style="padding:8px">
-            <form hx-post="/ssh-keys/revoke" hx-headers='{"X-CSRF-Token":"{{$.CSRFToken}}"}' hx-encoding="application/x-www-form-urlencoded" style="display:inline">
-              <input type="hidden" name="repo" value="{{.Repo}}"><input type="hidden" name="fingerprint" value="{{.KeyFP}}">
-              <button type="submit" style="background:none;border:1px solid var(--gw-danger-border);color:var(--gw-danger-text);padding:4px 10px;border-radius:4px;cursor:pointer;font:inherit;font-size:12px">Revoke</button>
-            </form>
-          </td>{{end}}
-        </tr>
-      {{end}}
-      </tbody>
-    </table>
-    {{else}}<p class="sub" style="color:var(--gw-text-fainter);font-size:13px;margin:0 0 12px">No grants yet. No key can reach any repo. Grant access below.</p>{{end}}
-    {{if .AllowEdits}}
-    <form hx-post="/ssh-keys/grant" hx-headers='{"X-CSRF-Token":"{{.CSRFToken}}"}' hx-encoding="application/x-www-form-urlencoded" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-      <label style="font-size:12px;color:var(--gw-text-soft)">Key<br><select name="fingerprint" required style="background:var(--gw-bg-input);color:var(--gw-text);border:1px solid var(--gw-border);border-radius:4px;padding:6px;font:inherit;font-size:12px">{{range .Keys}}<option value="{{.Fingerprint}}">{{if .Comment}}{{.Comment}} - {{end}}{{.Fingerprint}}</option>{{end}}</select></label>
-      <label style="font-size:12px;color:var(--gw-text-soft)">Repo<br><select name="repo" required style="background:var(--gw-bg-input);color:var(--gw-text);border:1px solid var(--gw-border);border-radius:4px;padding:6px;font:inherit;font-size:12px">{{range .Repos}}<option value="{{.}}">{{.}}</option>{{end}}</select></label>
-      <label style="font-size:12px;color:var(--gw-text-soft)">Access<br><select name="access" style="background:var(--gw-bg-input);color:var(--gw-text);border:1px solid var(--gw-border);border-radius:4px;padding:6px;font:inherit;font-size:12px"><option value="write">write (push+fetch)</option><option value="read">read (fetch)</option></select></label>
-      <button type="submit" style="background:var(--gw-ok-bg);color:var(--gw-text);border:1px solid var(--gw-ok-border);padding:7px 14px;border-radius:4px;cursor:pointer;font:inherit">Grant</button>
-    </form>
-    {{end}}
+  <div class="gw-panel-body gw-grant">
+  <form class="gw-grant-form" hx-post="/ssh-keys/grant" hx-headers='{"X-CSRF-Token":"{{.CSRFToken}}"}' hx-encoding="application/x-www-form-urlencoded">
+    <label class="gw-field"><span>Key</span><select class="gw-input" name="fingerprint" required>{{range .Keys}}<option value="{{.Fingerprint}}">{{if .Comment}}{{.Comment}} - {{end}}{{.Fingerprint}}</option>{{end}}</select></label>
+    <label class="gw-field"><span>Repo</span><select class="gw-input" name="repo" required>{{range .Repos}}<option value="{{.}}">{{.}}</option>{{end}}</select></label>
+    <label class="gw-field"><span>Access</span><select class="gw-input" name="access"><option value="write">write (push+fetch)</option><option value="read">read (fetch)</option></select></label>
+    <button type="submit" class="gw-btn gw-btn-primary">Grant</button>
+  </form>
   </div>
   {{end}}
 </div>
+{{end}}
 `))
 	return t
 }()
