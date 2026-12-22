@@ -192,7 +192,7 @@ func TestPolicyPage_repoPicker(t *testing.T) {
 	// Compact repo picker replaces the old edit-repo form.
 	body := renderPolicyBody(t, root, "demo", policyPageOpts{AllowEdits: true, CSRFToken: "tok", Repos: []string{"demo", "other"}})
 	for _, want := range []string{
-		`<select name="repo"`,
+		`<select class="gw-input gw-ctxbar-repo" name="repo"`,
 		`value="demo"`,
 		`value="other"`,
 		"Manage repos",
@@ -222,7 +222,7 @@ func TestPolicyPage_frameSelectionGatedOnRepo(t *testing.T) {
 	rec := httptest.NewRecorder()
 	renderPolicyPage(rec, vm, policyPageOpts{AllowEdits: true, Repos: []string{"demo"}})
 	body := rec.Body.String()
-	if !strings.Contains(body, "gw-policy-empty") {
+	if !strings.Contains(body, "Pick a repo above") {
 		t.Error("expected empty-state placeholder when no repo selected")
 	}
 	if strings.Contains(body, `hx-post="/policy/frames/toggle"`) {
@@ -346,7 +346,7 @@ func TestPolicyPage_JustRegisteredNoticeAppears(t *testing.T) {
 	if !strings.Contains(body, "myrepo") {
 		t.Error("just-registered banner should contain the repo name")
 	}
-	if !strings.Contains(body, "gw-justregistered") {
+	if !strings.Contains(body, "gw-callout gw-callout-ok") {
 		t.Error("just-registered banner class missing")
 	}
 	// Banner must not appear when JustRegistered is empty.
@@ -1207,7 +1207,9 @@ func TestPolicyPage_TrailerSectionHeads(t *testing.T) {
 	}
 }
 
-func TestPolicyPage_ActiveRepoSectionHasPickerAndSummary(t *testing.T) {
+// The context bar answers "which repo, in which mode" above the tabs; the
+// old Active repo box and enabled-frames fold-out are gone.
+func TestPolicyPage_contextBar(t *testing.T) {
 	root := t.TempDir()
 	body := renderPolicyBody(t, root, "demo", policyPageOpts{
 		AllowEdits: true,
@@ -1215,17 +1217,24 @@ func TestPolicyPage_ActiveRepoSectionHasPickerAndSummary(t *testing.T) {
 		Repos:      []string{"demo"},
 		PolicyRoot: root,
 	})
-	if !strings.Contains(body, `<h3 class="gw-section-head">Active repo</h3>`) {
-		t.Error("Active repo section head missing")
+	for _, want := range []string{
+		`<div class="gw-ctxbar"><span class="gw-ctxbar-lbl">Repo</span><select class="gw-input gw-ctxbar-repo" name="repo"`,
+		`<nav class="gw-tabs gw-policy-tabs">`,
+		`>Frames <span class="gw-faint">`,
+		`&amp;tab=estimates"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("policy page missing %q", want)
+		}
 	}
-	if !strings.Contains(body, `<select name="repo"`) {
-		t.Error("repo picker missing from Active repo section")
+	for _, gone := range []string{"Active repo</h3>", "Currently enabled frames", `id="repo-header"`} {
+		if strings.Contains(body, gone) {
+			t.Errorf("policy page still has %q", gone)
+		}
 	}
-	if !strings.Contains(body, `Selected: <strong>demo</strong>`) {
-		t.Error("Selected repo line missing from Active repo section")
-	}
-	if !strings.Contains(body, `Currently enabled frames`) {
-		t.Error("Currently enabled frames summary missing from Active repo section")
+	ro := renderPolicyBody(t, root, "demo", policyPageOpts{Repos: []string{"demo"}, PolicyRoot: root})
+	if strings.Contains(ro, "tab=estimates") {
+		t.Error("the Time estimates tab is edit-only")
 	}
 }
 
@@ -1235,7 +1244,7 @@ func TestPolicyPage_NoActiveRepoEmptyState(t *testing.T) {
 	rec := httptest.NewRecorder()
 	renderPolicyPage(rec, vm, policyPageOpts{AllowEdits: true, Repos: nil})
 	body := rec.Body.String()
-	if !strings.Contains(body, "No repo selected") {
+	if !strings.Contains(body, "No repos registered yet") {
 		t.Error("empty-state message missing when no repo and no repos registered")
 	}
 	if strings.Contains(body, `hx-post="/policy/frames/toggle"`) {
@@ -1251,8 +1260,8 @@ func TestPolicyPage_NoMoreTimeEstimatesSection(t *testing.T) {
 		Repos:      []string{"demo"},
 		PolicyRoot: root,
 	})
-	if strings.Contains(body, "Time estimates") || strings.Contains(body, "time-prevented estimates") {
-		t.Error("Time estimates section must not appear on /policy")
+	if strings.Contains(body, "Time-prevented estimates") || strings.Contains(body, "/policy/repo/time-estimates") {
+		t.Error("the time-estimates editor belongs on its own tab, not the Frames tab")
 	}
 }
 
@@ -1281,7 +1290,7 @@ func TestRenderFrameRowEscapesOutput(t *testing.T) {
 func TestPolicyPage_timeEstimatesEditor(t *testing.T) {
 	root := t.TempDir()
 	body := renderPolicyBody(t, root, "demo", policyPageOpts{
-		AllowEdits: true, CSRFToken: "tok", Repos: []string{"demo"}, PolicyRoot: root,
+		AllowEdits: true, CSRFToken: "tok", Repos: []string{"demo"}, PolicyRoot: root, ActiveTab: "estimates",
 	})
 	if !strings.Contains(body, "Time-prevented estimates") {
 		t.Error("time-estimates editor heading missing on /policy")
@@ -1294,7 +1303,7 @@ func TestPolicyPage_timeEstimatesEditor(t *testing.T) {
 	}
 
 	ro := renderPolicyBody(t, root, "demo", policyPageOpts{
-		AllowEdits: false, Repos: []string{"demo"}, PolicyRoot: root,
+		AllowEdits: false, Repos: []string{"demo"}, PolicyRoot: root, ActiveTab: "estimates",
 	})
 	if strings.Contains(ro, "Time-prevented estimates") {
 		t.Error("editor must not render without --allow-edits")

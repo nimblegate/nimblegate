@@ -716,7 +716,7 @@ div.htmx-indicator{display:none;opacity:.7;margin:8px 0}
 .gw-pop-body{padding:var(--gw-sp-3) var(--gw-sp-4);display:flex;flex-direction:column;gap:var(--gw-sp-3)}
 /* Browsers with anchor positioning pin the popover under the button that
    opened it (gwshell.js names that button the anchor); others centre it. */
-@supports (position-anchor:--a){.gw-pop{position:fixed;inset:auto;position-anchor:--gw-pop-anchor;top:anchor(bottom);left:anchor(left);margin:4px 0 0;position-try-fallbacks:flip-block}}
+@supports (position-anchor:--a){.gw-pop{position:fixed;inset:auto;position-anchor:--gw-pop-anchor;top:anchor(bottom);left:anchor(left);margin:4px 0 0;position-try-fallbacks:flip-inline,flip-block,flip-block flip-inline}}
 
 /* Charts: server-rendered SVG/CSS; hover is a native <title> tooltip. */
 .gw-chart{display:block;width:100%;max-width:760px;height:auto;overflow:visible}
@@ -854,3 +854,11 @@ a.gw-tile:hover{border-color:var(--gw-line-strong);text-decoration:none}
 .gw-content button.gw-loadolder{margin:var(--gw-sp-3) auto 0;display:flex}
 @media(max-width:900px){.gw-feedhead{display:none}.gw-frow{grid-template-columns:48px minmax(0,1fr) auto;row-gap:2px}.gw-frow-c{display:none}.gw-frow-f{grid-column:2/4;grid-row:2}}
 .gw-ov-note{margin:0 0 var(--gw-sp-3);font-size:var(--gw-fs-sm);color:var(--gw-text-muted)}
+
+/* Policy: context bar (repo, mode, next push). */
+.gw-ctxbar{display:flex;align-items:center;gap:var(--gw-sp-2) var(--gw-sp-3);flex-wrap:wrap;padding:var(--gw-sp-3) var(--gw-sp-4);border:1px solid var(--gw-border-subtle);border-radius:var(--gw-r);background:var(--gw-bg-panel);margin:var(--gw-sp-3) 0 var(--gw-sp-4)}
+.gw-ctxbar-lbl{font:600 var(--gw-fs-xs)/1 var(--gw-sans);text-transform:uppercase;letter-spacing:.05em;color:var(--gw-text-fainter)}
+.gw-content select.gw-ctxbar-repo{width:200px}
+.gw-ctxbar-note{font-size:var(--gw-fs-sm)}
+.gw-nextpush{display:inline-flex;align-items:center;gap:var(--gw-sp-2);flex-wrap:wrap;font-size:var(--gw-fs-sm)}
+.gw-pop .gw-np-findings{margin:0}

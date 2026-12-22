@@ -233,7 +233,7 @@ func TestPolicyPage_previewCountsIncludeCoreAndEscapeFindings(t *testing.T) {
 	if strings.Contains(body, "would flag") {
 		t.Error("the old per-group would-flag counts are still rendered")
 	}
-	if !strings.Contains(body, "With this policy, the next push would:") || !strings.Contains(body, `href="/policy/repo/scan-preview"`) && !strings.Contains(body, `action="/policy/repo/scan-preview"`) {
+	if !strings.Contains(body, "With this policy the next push would block") || !strings.Contains(body, `href="/policy/repo/scan-preview"`) && !strings.Contains(body, `action="/policy/repo/scan-preview"`) {
 		t.Error("preview section or confirm link missing")
 	}
 	if strings.Contains(body, "<script>x</script>") || strings.Contains(body, "<img src=x") {
@@ -257,7 +257,7 @@ func TestPolicyPage_previewLoadsAsync(t *testing.T) {
 	if !strings.Contains(body, `hx-get="/policy/preview/next?repo=demo"`) || !strings.Contains(body, `hx-trigger="load"`) {
 		t.Errorf("page must render a self-loading preview placeholder; got:\n%s", body)
 	}
-	if strings.Contains(body, "With this policy, the next push would:") {
+	if strings.Contains(body, "With this policy the next push would block") {
 		t.Error("page rendered computed counts instead of the placeholder")
 	}
 	if !strings.Contains(body, `id="gw-scan-preview"`) {
@@ -272,7 +272,7 @@ func TestPolicyPage_previewLoadsAsync(t *testing.T) {
 	w = httptest.NewRecorder()
 	h.previewNext(w, httptest.NewRequest(http.MethodGet, "/policy/preview/next?repo=demo", nil))
 	body = w.Body.String()
-	if !regexp.MustCompile(`With this policy, the next push would: <b>block [1-9]`).MatchString(body) {
+	if !regexp.MustCompile(`With this policy the next push would block [1-9]`).MatchString(body) {
 		t.Errorf("fill must carry the computed block count; got:\n%s", body)
 	}
 	if !strings.Contains(body, `id="gw-scan-preview" hx-swap-oob="outerHTML"`) || !strings.Contains(body, "With the recommendation applied") {

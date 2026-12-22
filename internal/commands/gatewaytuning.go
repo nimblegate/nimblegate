@@ -14,10 +14,12 @@ import (
 	"html/template"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -654,16 +656,15 @@ var policyTmpl = func() *template.Template {
 	template.Must(t.New("scanBanner").Parse(`{{with .ScanRec}}{{if not .Dismissed}}<div class="frame gw-scan-banner"><h2>Scan recommendation</h2><div class="sub">scanned {{.ScannedAt}}</div><div>recommended: {{range .RecommendedGroups}}<span class="gw-group">{{.Name}}</span> {{end}}</div>{{template "scanPreview" (scanPreviewOf $.ScanRecAfter $.NextPush)}}{{if $.AllowEdits}}<div class="gw-scan-actions"><form method="get" action="/policy/repo/scan-preview" style="display:inline"><input type="hidden" name="name" value="{{$.Repo}}"><button type="submit">Apply recommended</button></form><button hx-post="/policy/repo/scan-dismiss" hx-headers='{"X-CSRF-Token":"{{$.CSRFToken}}"}' hx-vals='{"name":"{{$.Repo}}"}'>Dismiss</button><button hx-post="/policy/repo/scan-rescan" hx-headers='{"X-CSRF-Token":"{{$.CSRFToken}}"}' hx-vals='{"name":"{{$.Repo}}"}'>Rescan now</button></div>{{end}}</div>{{end}}{{end}}`))
 	template.Must(t.New("archivedPanel").Parse(`{{if .Archived}}<details class="frame gw-archived"><summary>Archived repos ({{len .Archived}})</summary>{{range .Archived}}<div class="gw-archived-row"><span>{{.}}</span>{{if $.AllowEdits}}<form hx-post="/policy/repo/restore" hx-headers='{"X-CSRF-Token":"{{$.CSRFToken}}"}'><input type="hidden" name="name" value="{{.}}"><button type="submit">Restore</button></form><form hx-post="/policy/repo/delete" hx-headers='{"X-CSRF-Token":"{{$.CSRFToken}}"}' hx-confirm="Permanently delete {{.}}? This removes its bare repo (all git history) and policy/credential from the gateway. The upstream is untouched and other repos are unaffected. This cannot be undone."><input type="hidden" name="name" value="{{.}}"><button type="submit" class="danger">Delete permanently</button></form>{{end}}</div>{{end}}</details>{{end}}`))
 	template.Must(t.New("editRepoForm").Parse(`<details class="frame gw-edit-repo"><summary class="gw-section-head">+ Edit existing repo in gateway</summary>{{if .Repos}}<form><label>Repo: <select name="repo" hx-get="/policy" hx-target="body" hx-swap="outerHTML"><option value="">(pick a repo to edit)</option>{{range .Repos}}<option value="{{.}}"{{if eq . $.Repo}} selected{{end}}>{{.}}</option>{{end}}</select></label></form>{{if .Repo}}<p class="warn">{{icon "warn"}} You&#39;re editing live config for <b>{{.Repo}}</b>. Frame toggle changes take effect on next push to this repo.</p>{{end}}{{else}}<p class="sub">No repos registered yet. Add one above.</p>{{end}}</details>`))
-	template.Must(t.New("repoPicker").Parse(`<div class="gw-repo-picker">{{if .Repos}}<form style="display:inline"><label for="gw-policy-repo" style="font-size:12px;color:var(--gw-text-muted);margin-right:6px">Editing:</label><select name="repo" id="gw-policy-repo" data-policy-tab="{{.ActiveTab}}" onchange="if(this.value==='__repos'){window.location='/repos'}else if(this.value){var t=this.dataset.policyTab||'';var q='/policy?repo='+encodeURIComponent(this.value);if(t&&t!=='frames')q+='&tab='+encodeURIComponent(t);window.location=q}">{{$cur := .Repo}}{{range .Repos}}<option value="{{.}}"{{if eq . $cur}} selected{{end}}>{{.}}</option>{{end}}<option value="__repos">Manage repos →</option></select></form>{{else}}<div class="frame gw-policy-empty"><p class="sub">No repos registered yet. <a href="/repos" style="color:var(--gw-accent)">Add one in Repos</a></p></div>{{end}}</div>`))
-	template.Must(t.New("justRegisteredBanner").Parse(`{{if .JustRegistered}}<div class="gw-justregistered">{{icon "ok"}} <strong>{{.JustRegistered}}</strong> registered. Core kit applied. Refine selection below or go back to <a href="/repos">Repos</a>.</div>{{end}}`))
-	template.Must(t.New("unknownEntriesBanner").Parse(`{{if .UnknownEntries}}<div class="warn gw-unknown-entries">{{icon "warn"}} {{if .UnknownNone}}<b>This policy enables no checks.</b> Every push to a gated ref is rejected until [frames] enabled names a frame. {{end}}[frames] enabled entries that match no frame: {{range $i, $e := .UnknownEntries}}{{if $i}}, {{end}}<code>{{$e}}</code>{{end}}.{{if not .UnknownNone}} They select nothing; each push records a warning.{{end}}{{if .UnknownGroup}} The @group syntax was removed: <code>nimblegate lint</code> shows the kit to apply, or apply a kit below.{{end}}</div>{{end}}`))
-	template.Must(t.New("pageHeader").Parse(`{{if .Notice}}<div class="warn">{{icon "warn"}} {{.Notice}}</div>{{end}}
-<h2 class="gw-pagehead">Policy</h2>
-<p class="gw-pagedesc">Pick a repo to edit its frame policy. Manage repos at <a href="/repos" style="color:var(--gw-accent)">Repos</a>.</p>
+	template.Must(t.New("repoPicker").Parse(`<select class="gw-input gw-ctxbar-repo" name="repo" id="gw-policy-repo" aria-label="repo" data-policy-tab="{{.ActiveTab}}" onchange="if(this.value==='__repos'){window.location='/repos'}else if(this.value){var t=this.dataset.policyTab||'';var q='/policy?repo='+encodeURIComponent(this.value);if(t&&t!=='frames')q+='&tab='+encodeURIComponent(t);window.location=q}">{{if not .Repo}}<option value="" selected>pick a repo</option>{{end}}{{$cur := .Repo}}{{range .Repos}}<option value="{{.}}"{{if eq . $cur}} selected{{end}}>{{.}}</option>{{end}}<option value="__repos">Manage repos...</option></select>`))
+	template.Must(t.New("justRegisteredBanner").Parse(`{{if .JustRegistered}}<div class="gw-callout gw-callout-ok gw-ov-gap">{{icon "ok"}}<div class="gw-grow"><b>{{.JustRegistered}}</b> registered. Core kit applied. Refine the selection below or go back to <a href="/repos">Repos</a>.</div></div>{{end}}`))
+	template.Must(t.New("unknownEntriesBanner").Parse(`{{if .UnknownEntries}}<div class="gw-callout gw-callout-warn gw-ov-gap gw-unknown-entries">{{icon "warn"}}<div class="gw-grow">{{if .UnknownNone}}<b>This policy enables no checks.</b> Every push to a gated ref is rejected until [frames] enabled names a frame. {{end}}[frames] enabled entries that match no frame: {{range $i, $e := .UnknownEntries}}{{if $i}}, {{end}}<code>{{$e}}</code>{{end}}.{{if not .UnknownNone}} They select nothing; each push records a warning.{{end}}{{if .UnknownGroup}} The @group syntax was removed: <code>nimblegate lint</code> shows the kit to apply, or apply a kit below.{{end}}</div></div>{{end}}`))
+	template.Must(t.New("pageHeader").Parse(`{{if .Notice}}<div class="gw-callout gw-callout-block"><div class="gw-grow">{{.Notice}}</div></div>{{end}}
+<div class="gw-ov-head"><h1>Policy</h1><span class="gw-muted">which checks run on pushes to a repo</span></div>
+{{if .Repos}}<div class="gw-ctxbar"><span class="gw-ctxbar-lbl">Repo</span>{{template "repoPicker" .}}{{if .Repo}}{{with .Mode.Text}}<span class="gw-pill {{$.Mode.Class}}">{{.}}</span><span class="gw-muted gw-ctxbar-note">{{$.ModeNote}}</span>{{end}}<span class="gw-spacer"></span>{{with .NextPush}}<span class="gw-ctxbar-lbl">Next push</span>{{template "nextPush" .}}{{end}}{{end}}</div>{{else}}<div class="gw-empty gw-ov-gap"><b>No repos registered yet.</b><br><a class="gw-btn gw-btn-primary gw-ov-gap" href="/repos">Add one in Repos</a></div>{{end}}
 {{template "unknownEntriesBanner" .}}
 {{template "justRegisteredBanner" .}}
-{{template "scanBanner" .}}
-{{with .NextPush}}{{template "nextPush" .}}{{end}}`))
+{{template "scanBanner" .}}`))
 	template.Must(t.New("pageTrailer").Parse(`{{if .Authoring}}<h3 class="gw-section-head">Custom linters</h3><p class="sub">Regex-based rules you authored, runs alongside the stdlib frames.</p>{{.Authoring}}{{end}}
 {{if .NotifRail}}{{.NotifRail}}{{end}}
 {{if .Whitelisted}}<h3 class="gw-section-head">Whitelist ({{len .Whitelisted}})</h3><table class="fr"><tr><td class="k">frame</td><td class="k">path</td><td class="k">reason</td>{{if .AllowEdits}}<td class="k"></td>{{end}}</tr>{{range .Whitelisted}}<tr><td>{{.Frame}}</td><td>{{.Path}}</td><td>{{.Reason}}</td>{{if $.AllowEdits}}<td><form style="display:inline"><input type="hidden" name="repo" value="{{$.Repo}}"><input type="hidden" name="frame" value="{{.Frame}}"><input type="hidden" name="path" value="{{.Path}}"><button type="button" hx-post="/policy/whitelist/remove" hx-include="closest form" hx-target="next .wlrm-out" hx-swap="innerHTML">Remove</button></form><div class="wlrm-out"></div></td>{{end}}</tr>{{end}}</table>{{end}}`))
@@ -695,6 +696,8 @@ type policyPageData struct {
 	UnknownEntries []string // sanitised [frames] enabled entries that resolve to no frame
 	UnknownNone    bool     // the non-empty list resolves to nothing: the gate rejects every push
 	UnknownGroup   bool     // some entry uses the removed @group syntax
+	Mode           ovPill   // enforce / observe / off, for the context bar
+	ModeNote       string
 }
 
 // renderPolicyPage writes the /policy page content fragment (without shell chrome)
@@ -706,7 +709,7 @@ type policyPageData struct {
 func renderPolicyPage(w io.Writer, vm policyVM, opts policyPageOpts) error {
 	vm.ReadOnly = !opts.AllowEdits
 	activeTab := opts.ActiveTab
-	if activeTab != "linters" && activeTab != "whitelist" {
+	if activeTab != "linters" && activeTab != "whitelist" && !(activeTab == "estimates" && opts.AllowEdits) {
 		activeTab = "frames"
 	}
 	data := policyPageData{
@@ -751,6 +754,14 @@ func renderPolicyPage(w io.Writer, vm policyVM, opts policyPageOpts) error {
 		if p, err := (gateway.FilePolicyStore{Root: opts.PolicyRoot}).Load(vm.Repo); err == nil {
 			data.UpstreamURL = p.UpstreamURL
 			data.ProtectedRefs = strings.Join(p.ProtectedRefs, " ")
+			switch {
+			case !p.Enabled:
+				data.Mode, data.ModeNote = ovPill{"off", "gw-pill-off"}, "pushes are relayed without a check"
+			case p.Observe:
+				data.Mode, data.ModeNote = ovPill{"observe", "gw-pill-warn"}, "findings are recorded, pushes are never rejected"
+			default:
+				data.Mode, data.ModeNote = ovPill{"enforce", "gw-pill-ok"}, "BLOCK findings reject the push"
+			}
 		}
 		// Resolve per-tier time estimates (override or built-in default) for the editor.
 		if te, err := resolveTimeEstimates(opts.PolicyRoot, vm.Repo); err == nil {
@@ -776,30 +787,20 @@ func renderPolicyPage(w io.Writer, vm policyVM, opts policyPageOpts) error {
 	// Custom linters / Whitelist), then the active-repo bar appears under
 	// the tabs as a "you are editing X" context line for the tab content.
 	if vm.Repo != "" {
-		fmt.Fprint(w, policyTabStrip(activeTab, vm.Repo))
-	}
-
-	// Section 3: active repo picker + selected repo line + enabled summary.
-	// Sits between the tabs and the tab content so the "which repo am I
-	// editing?" question is answered right next to the content.
-	renderActiveRepoSection(w, vm, data)
-
-	// Time-prevented estimates editor: per-repo tier-hour overrides for the
-	// /stats time-saved model. Backend shipped in v0.1.0; the render was never
-	// wired in the category-tree rewrite, so reconnect it here.
-	if vm.Repo != "" && opts.AllowEdits {
-		var teBuf bytes.Buffer
-		if err := policyTmpl.ExecuteTemplate(&teBuf, "timeEstimatesSection", data); err != nil {
-			return err
-		}
-		if _, err := w.Write(teBuf.Bytes()); err != nil {
-			return err
-		}
+		fmt.Fprint(w, policyTabStrip(activeTab, vm.Repo, len(vm.Enabled), len(data.Whitelisted), opts.AllowEdits))
 	}
 
 	// Section 4: tab content (only the active tab).
 	if vm.Repo != "" {
 		switch activeTab {
+		case "estimates":
+			var teBuf bytes.Buffer
+			if err := policyTmpl.ExecuteTemplate(&teBuf, "timeEstimatesSection", data); err != nil {
+				return err
+			}
+			if _, err := w.Write(teBuf.Bytes()); err != nil {
+				return err
+			}
 		case "linters":
 			if data.Authoring != "" {
 				fmt.Fprintf(w, `<h3 class="gw-section-head">Custom linters</h3><p class="gw-policy-context">Editing existing repo: <strong>%s</strong></p><p class="sub">Regex-based rules you authored, runs alongside the stdlib frames.</p>`, htmlEsc(vm.Repo))
@@ -823,48 +824,33 @@ func renderPolicyPage(w io.Writer, vm policyVM, opts policyPageOpts) error {
 			}
 		}
 	} else if len(opts.Repos) > 0 {
-		if _, err := fmt.Fprint(w, `<section class="gw-policy gw-policy-empty"><h2>Frame selection</h2><p class="sub">Select a repo above to edit its frame policy.</p></section>`); err != nil {
+		if _, err := fmt.Fprint(w, `<div class="gw-empty gw-ov-gap">Pick a repo above to edit which checks run on its pushes.</div>`); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// policyTabStrip renders the Frames / Custom linters / Whitelist tab header.
-// activeTab is "frames", "linters", or "whitelist".
-func policyTabStrip(activeTab, repo string) string {
+// policyTabStrip renders the Frames / Custom linters / Whitelist / Time
+// estimates tabs. Time estimates only exists on an editable dashboard.
+func policyTabStrip(activeTab, repo string, frames, whitelisted int, allowEdits bool) string {
 	cls := func(t string) string {
 		if t == activeTab {
-			return "autopr-tab active"
+			return ` class="active"`
 		}
-		return "autopr-tab"
+		return ""
 	}
-	q := "?repo=" + repo
-	return `<nav class="autopr-tabs">
-<a href="/policy` + q + `" class="` + cls("frames") + `">Frames</a>
-<a href="/policy` + q + `&amp;tab=linters" class="` + cls("linters") + `">Custom linters</a>
-<a href="/policy` + q + `&amp;tab=whitelist" class="` + cls("whitelist") + `">Whitelist</a>
+	q := "?repo=" + url.QueryEscape(repo)
+	out := `<nav class="gw-tabs gw-policy-tabs">
+<a href="/policy` + q + `"` + cls("frames") + `>Frames <span class="gw-faint">` + strconv.Itoa(frames) + `</span></a>
+<a href="/policy` + q + `&amp;tab=linters"` + cls("linters") + `>Custom linters</a>
+<a href="/policy` + q + `&amp;tab=whitelist"` + cls("whitelist") + `>Whitelist <span class="gw-faint">` + strconv.Itoa(whitelisted) + `</span></a>`
+	if allowEdits {
+		out += `
+<a href="/policy` + q + `&amp;tab=estimates"` + cls("estimates") + `>Time estimates</a>`
+	}
+	return out + `
 </nav>`
-}
-
-// renderActiveRepoSection emits the Active repo block: the compact repo picker
-// followed by the selected-repo line and the currently-enabled-frames summary
-// (when a repo is selected), or an empty-state prompt linking to /repos.
-// The repo-header div (id="repo-header") is included here as the htmx OOB
-// swap target for the /policy/repo toggle handler.
-func renderActiveRepoSection(w io.Writer, vm policyVM, data policyPageData) {
-	fmt.Fprint(w, `<section class="frame">`)
-	fmt.Fprint(w, `<h3 class="gw-section-head">Active repo</h3>`)
-	var picker bytes.Buffer
-	_ = policyTmpl.ExecuteTemplate(&picker, "repoPicker", data)
-	_, _ = w.Write(picker.Bytes())
-	if vm.Repo != "" {
-		fmt.Fprintf(w, `<div id="repo-header"><p class="sub">Selected: <strong>%s</strong></p></div>`, htmlEsc(vm.Repo))
-		renderEnabledSummary(w, vm)
-	} else if len(data.Repos) == 0 {
-		fmt.Fprint(w, `<p class="sub">No repo selected. Pick one above or register a new one at <a href="/repos">Repos</a>.</p>`)
-	}
-	fmt.Fprint(w, `</section>`)
 }
 
 // renderAppliedKitsRow emits the "Currently applied kits:" row with stable ID
@@ -902,77 +888,6 @@ func renderTotalLine(w io.Writer, total int) {
 	default:
 		fmt.Fprintf(w, `<div id="gw-policy-total-row" class="gw-policy-total">%d frames enabled</div>`, total)
 	}
-}
-
-// renderEnabledSummary writes a compact, read-only summary of the active repo's
-// enabled frames grouped Category → Subcategory → frame ID. Gives the operator
-// a quick at-a-glance "what's actually on for this repo" view next to the Edit
-// picker; the full editable browse tree (with checkboxes) lives at the page
-// bottom and is the place to mutate state. Skips Platform/Framework
-// cross-listing - frames already counted under their primary category.
-func renderEnabledSummary(w io.Writer, vm policyVM) {
-	if len(vm.Enabled) == 0 {
-		fmt.Fprint(w, `<details class="frame gw-enabled-summary"><summary class="gw-section-head">Currently enabled frames</summary><p class="sub">No frames enabled for this repo yet. Apply a kit or tick frames in the Frame selection section below.</p></details>`)
-		return
-	}
-	enabledSet := map[string]bool{}
-	for _, id := range vm.Enabled {
-		enabledSet[id] = true
-	}
-	fmt.Fprintf(w, `<details class="frame gw-enabled-summary"><summary class="gw-section-head">Currently enabled frames (%d)</summary>`, len(vm.Enabled))
-	any := false
-	for _, c := range vm.Categories {
-		// v2 single-axis placement: each frame appears under exactly one
-		// axis (no cross-listings). The legacy v1 skip of platform+framework
-		// here would now drop platform-tagged frames entirely.
-		type subRow struct {
-			display string
-			ids     []string
-			depth   int
-		}
-		var subs []subRow
-		catCount := 0
-		var walk func(parentDisplay string, sub policySubcategory, depth int)
-		walk = func(parentDisplay string, sub policySubcategory, depth int) {
-			display := sub.Display
-			if parentDisplay != "" {
-				display = parentDisplay + " / " + sub.Display
-			}
-			var ids []string
-			for _, fr := range sub.Frames {
-				if enabledSet[fr.ID] {
-					ids = append(ids, fr.ID)
-				}
-			}
-			if len(ids) > 0 {
-				subs = append(subs, subRow{display: display, ids: ids, depth: depth})
-				catCount += len(ids)
-			}
-			for _, child := range sub.Children {
-				walk(sub.Display, child, depth+1)
-			}
-		}
-		for _, sub := range c.Subcategories {
-			walk("", sub, 0)
-		}
-		if catCount == 0 {
-			continue
-		}
-		any = true
-		fmt.Fprintf(w, `<div class="gw-summary-cat"><div class="gw-summary-cat-head">%s <span class="gw-summary-count">%d</span></div>`, htmlEsc(c.Display), catCount)
-		for _, s := range subs {
-			fmt.Fprintf(w, `<div class="gw-summary-sub gw-summary-sub-d%d"><div class="gw-summary-sub-name">%s</div><ul class="gw-summary-frames">`, s.depth, htmlEsc(s.display))
-			for _, id := range s.ids {
-				fmt.Fprintf(w, `<li><code>%s</code></li>`, htmlEsc(id))
-			}
-			fmt.Fprint(w, `</ul></div>`)
-		}
-		fmt.Fprint(w, `</div>`)
-	}
-	if !any {
-		fmt.Fprint(w, `<p class="sub">Enabled frame IDs don't match any known stdlib category: likely legacy <code>@</code>-prefixed entries. Apply a kit below to seed a clean per-repo selection.</p>`)
-	}
-	fmt.Fprint(w, `</details>`)
 }
 
 // renderFrameSelection writes the kit chips rows, quick-start row, and browse tree.
@@ -1237,7 +1152,7 @@ func renderPolicyHTTP(w http.ResponseWriter, vm policyVM, opts policyPageOpts) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	renderGwShell(w, gwLayout{Title: "policy - " + vm.Repo, CSRFToken: opts.CSRFToken, Chrome: opts.Chrome, Content: template.HTML(buf.String())})
+	renderGwShell(w, gwLayout{Title: "policy - " + vm.Repo, CSRFToken: opts.CSRFToken, Chrome: opts.Chrome, Content: template.HTML(buf.String()), V2: true})
 }
 
 // renderFrameRow renders a single frame row partial after a severity change.

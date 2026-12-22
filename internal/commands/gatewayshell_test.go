@@ -65,7 +65,7 @@ func TestPolicyPage_hasShellChrome(t *testing.T) {
 	rec := httptest.NewRecorder()
 	renderPolicyHTTP(rec, policyVM{Repo: "api"}, policyPageOpts{Repos: []string{"api"}, Chrome: chromeData{ActiveSection: "policy", ActiveRepo: "api", Repos: []string{"api"}}})
 	b := rec.Body.String()
-	for _, want := range []string{`class="gw-rail"`, `id="repo-header"`, `href="/policy?repo=api" class="gw-railitem active"`} {
+	for _, want := range []string{`class="gw-rail"`, `class="gw-ctxbar"`, `href="/policy?repo=api" class="gw-railitem active"`} {
 		if !strings.Contains(b, want) {
 			t.Errorf("policy page missing %q\n%s", want, b)
 		}
