@@ -468,11 +468,12 @@ func TestRenderPolicyPage_HasKitChipsRow(t *testing.T) {
 	}
 	html := buf.String()
 	for _, want := range []string{
-		`id="gw-policy-kits-row"`,
+		`<div class="gw-kits" id="gw-policy-kits">`,
 		`data-applied-kit="core"`,
-		`Apply Web app`,
+		`<b>Web app</b>`,
+		`Preview and apply`,
 		`action="/policy/kits/preview"`,
-		`gw-kit-count`, // count badge inside each pill
+		`<span class="gw-spacer"></span><span class="gw-faint">`, // enabled/total on each card
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("missing %q in rendered HTML", want)
@@ -1070,8 +1071,8 @@ func TestToggleFrame_EmitsOOBSwap(t *testing.T) {
 	if !strings.Contains(resp, `hx-swap-oob="outerHTML"`) {
 		t.Error("toggleFrame response must contain hx-swap-oob=\"outerHTML\"")
 	}
-	if !strings.Contains(resp, `id="gw-policy-kits-row"`) {
-		t.Error("toggleFrame response must contain div with id=\"gw-policy-kits-row\"")
+	if !strings.Contains(resp, `id="gw-policy-kits" hx-swap-oob="outerHTML"`) {
+		t.Error("toggleFrame response must swap the kit cards out of band")
 	}
 	if !strings.Contains(resp, `id="gw-policy-groups-row"`) {
 		t.Error("toggleFrame response must contain div with id=\"gw-policy-groups-row\"")

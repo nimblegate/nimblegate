@@ -853,17 +853,6 @@ func policyTabStrip(activeTab, repo string, frames, whitelisted int, allowEdits 
 </nav>`
 }
 
-// renderAppliedKitsRow emits the "Currently applied kits:" row with stable ID
-// for OOB swap targeting on frame toggle.
-func renderAppliedKitsRow(w io.Writer, vm policyVM) {
-	fmt.Fprint(w, `<div id="gw-policy-kits-row" class="gw-policy-applied">Currently applied kits:`)
-	n := computeAppliedKitPills(w, vm)
-	if n == 0 {
-		fmt.Fprint(w, ` <span class="sub">none</span>`)
-	}
-	fmt.Fprint(w, `</div>`)
-}
-
 // renderAppliedGroupsRow emits the "Currently applied groups:" row with stable
 // ID for OOB swap targeting. Returns the total which the caller uses for the
 // total-line (== unique enabled count).
@@ -892,50 +881,22 @@ func renderTotalLine(w io.Writer, total int) {
 
 // renderFrameSelection writes the kit chips rows, quick-start row, and browse tree.
 func renderFrameSelection(w io.Writer, vm policyVM) error {
-	fmt.Fprintf(w, `<section class="gw-policy">
-  <h2 class="gw-section-head">Frame selection</h2>
-  <p class="gw-policy-context">Editing existing repo: <strong>%s</strong></p>
-
+	fmt.Fprint(w, `<section class="gw-policy">
+  <div class="gw-sec-head"><h2>Kits</h2><span class="gw-muted">a kit switches on a set of frames; kits stack</span><span class="gw-spacer"></span>`)
+	if vm.ReadOnly {
+		fmt.Fprint(w, `<button type="button" class="gw-btn gw-btn-sm gw-btn-ghost gw-kit-new" disabled title="read-only dashboard: start it with --allow-edits to change policy">New custom kit</button>`)
+	} else {
+		fmt.Fprintf(w, `<button type="button" class="gw-btn gw-btn-sm gw-btn-ghost gw-kit-new" hx-get="/policy/kits/new-form" hx-vals='{"repo":%q}' hx-target="#gw-userkit-formslot" hx-swap="innerHTML">New custom kit</button>`, vm.Repo)
+	}
+	fmt.Fprint(w, `</div>
   <div class="gw-policy-kits">
-    `, htmlEsc(vm.Repo))
-
+    `)
 	renderKitUpdateNotice(w, vm)
-	renderAppliedKitsRow(w, vm)
+	renderKitCards(w, vm, false)
 	fmt.Fprint(w, `
+    <div id="gw-userkit-formslot"></div>
     `)
 	total := renderAppliedGroupsRow(w, vm)
-
-	fmt.Fprint(w, `
-
-    <div class="gw-policy-quickstart">Quick start:`)
-	// Custom-kit creation button first, then built-in kit apply buttons.
-	// Linter authoring stays on the Custom linters tab to keep the mental
-	// model clean - Frames tab manages frames, Linters tab manages linters.
-	const readOnlyTitle = ` disabled title="read-only dashboard: start it with --allow-edits to change policy"`
-	if vm.ReadOnly {
-		fmt.Fprint(w, `
-      <button class="gw-kit-new"`+readOnlyTitle+`>+ New custom kit</button>`)
-	} else {
-		fmt.Fprintf(w, `
-      <button class="gw-kit-new" hx-get="/policy/kits/new-form" hx-vals='{"repo":%q}' hx-target="#gw-userkit-formslot" hx-swap="innerHTML">+ New custom kit</button>`, vm.Repo)
-	}
-	for _, k := range vm.BuiltinKits {
-		disabled := ""
-		switch {
-		case k.FullyApplied:
-			disabled = ` disabled aria-pressed="true"`
-		case vm.ReadOnly:
-			disabled = readOnlyTitle
-		}
-		// A GET to the confirm view: it previews the next push with the kit
-		// merged in, and only its Apply button writes.
-		fmt.Fprintf(w, `
-      <form method="get" action="/policy/kits/preview" style="display:inline"><input type="hidden" name="repo" value="%s"><input type="hidden" name="name" value="%s"><button type="submit" class="gw-kit-apply"%s>Apply %s</button></form>`,
-			htmlEsc(vm.Repo), htmlEsc(k.Name), disabled, htmlEsc(k.Display))
-	}
-	fmt.Fprint(w, `
-    </div>
-    <div id="gw-userkit-formslot"></div>`)
 	// Total frame count on its own line below quick-start: groups row sum == unique enabled count.
 	renderTotalLine(w, total)
 	fmt.Fprint(w, `
@@ -1035,67 +996,84 @@ func renderFrameSelection(w io.Writer, vm policyVM) error {
 	return nil
 }
 
-// computeAppliedKitPills emits one pill per applied kit (custom user kits first,
-// then built-in kits) showing the count of THAT KIT's frames currently enabled.
-// Pills with count 0 are omitted. The sum may exceed unique-enabled-count if
-// applied kits overlap - the total-line uses the groups row, not this.
-func computeAppliedKitPills(w io.Writer, vm policyVM) int {
+// renderKitCards writes every kit as a card: how many of its frames are on
+// for this repo, a bar for it, and its action (preview and apply, clear, or
+// delete for a custom kit). The grid has a stable id so a frame toggle can
+// swap it out of band and the counts follow at once.
+func renderKitCards(w io.Writer, vm policyVM, oob bool) {
 	enabledSet := map[string]bool{}
 	for _, id := range vm.Enabled {
 		enabledSet[id] = true
 	}
-	total := 0
-	// Custom user kits first.
+	applied := map[string]bool{}
+	for _, k := range vm.AppliedKits {
+		applied[k] = true
+	}
+	const readOnly = ` disabled title="read-only dashboard: start it with --allow-edits to change policy"`
+	oobAttr := ""
+	if oob {
+		oobAttr = ` hx-swap-oob="outerHTML"`
+	}
+	card := func(name, sub string, on, total int, actions string, cls string) {
+		pct := 0.0
+		if total > 0 {
+			pct = float64(on) * 100 / float64(total)
+		}
+		fmt.Fprintf(w, `<div class="gw-kit%s"><div class="gw-kit-head"><b>%s</b><span class="gw-spacer"></span><span class="gw-faint">%d/%d</span></div><div class="gw-kit-desc" title="%s">%s</div><div class="gw-kit-bar"><i style="width:%.0f%%"></i></div><div class="gw-kit-actions">%s</div></div>`,
+			cls, htmlEsc(name), on, total, htmlEsc(sub), htmlEsc(sub), pct, actions)
+	}
+	fmt.Fprintf(w, `<div class="gw-kits" id="gw-policy-kits"%s>`, oobAttr)
+	ks, _ := kits.LoadStdlib()
+	for _, k := range vm.BuiltinKits {
+		var frames []string
+		if kk, ok := ks.Get(k.Name); ok {
+			frames = kk.Frames
+		}
+		on := 0
+		for _, f := range frames {
+			if enabledSet[f] {
+				on++
+			}
+		}
+		var act strings.Builder
+		switch {
+		case k.FullyApplied:
+			act.WriteString(`<span class="gw-pill gw-pill-ok">applied</span>`)
+		case vm.ReadOnly:
+			fmt.Fprintf(&act, `<button type="button" class="gw-btn gw-btn-sm gw-kit-apply"%s>Preview and apply</button>`, readOnly)
+		default:
+			// A GET to the confirm view: it previews the next push with the kit
+			// merged in, and only its Apply button writes.
+			fmt.Fprintf(&act, `<form method="get" action="/policy/kits/preview"><input type="hidden" name="repo" value="%s"><input type="hidden" name="name" value="%s"><button type="submit" class="gw-btn gw-btn-sm gw-kit-apply">Preview and apply</button></form>`,
+				htmlEsc(vm.Repo), htmlEsc(k.Name))
+		}
+		if applied[k.Name] && on > 0 && !vm.ReadOnly {
+			fmt.Fprintf(&act, `<button type="button" class="gw-btn gw-btn-sm gw-btn-ghost gw-kit-clear" data-applied-kit=%q hx-post="/policy/kits/clear" hx-vals='{"name":%q,"repo":%q}' aria-label="Clear %s">Clear</button>`,
+				k.Name, k.Name, vm.Repo, htmlEsc(k.Display))
+		}
+		cls := ""
+		if on > 0 {
+			cls = " gw-kit-on"
+		}
+		card(k.Display, k.Description, on, len(frames), act.String(), cls)
+	}
 	for _, uk := range vm.UserKits {
-		n := 0
+		on := 0
 		for _, fr := range uk.Frames {
 			if enabledSet[fr.ID] {
-				n++
+				on++
 			}
 		}
-		if n > 0 {
-			// Same destructive shape as the in-tree Delete button: drops the
-			// kit definition AND unticks frames. hx-confirm makes that
-			// explicit when the operator clicks the pill ×.
+		act := ""
+		if !vm.ReadOnly {
+			// Drops the kit definition AND unticks its frames, hence the confirm.
 			confirmMsg := "Delete the custom kit '" + uk.Name + "' and remove its frames from this repo's gating policy?"
-			fmt.Fprintf(w, `
-      <span class="gw-kit-chip gw-custom-pill" data-applied-userkit=%q>
-        %s <span class="gw-kit-count">%d</span>
-        <button class="gw-kit-clear" hx-post="/policy/userkits/clear" hx-vals='{"name":%q,"repo":%q}' hx-confirm="%s" aria-label="Clear %s">×</button>
-      </span>`, uk.Name, htmlEsc(uk.Name), n, uk.Name, vm.Repo, htmlEsc(confirmMsg), htmlEsc(uk.Name))
-			total += n
+			act = fmt.Sprintf(`<button type="button" class="gw-btn gw-btn-sm gw-btn-danger gw-userkit-delete" data-applied-userkit=%q hx-post="/policy/userkits/clear" hx-vals='{"name":%q,"repo":%q}' hx-confirm="%s">Delete</button>`,
+				uk.Name, uk.Name, vm.Repo, htmlEsc(confirmMsg))
 		}
+		card(uk.Name, "custom kit", on, len(uk.Frames), act, " gw-kit-custom"+map[bool]string{true: " gw-kit-on", false: ""}[on > 0])
 	}
-	// Built-in applied kits next.
-	ks, _ := kits.LoadStdlib()
-	for _, kitName := range vm.AppliedKits {
-		display := kitName
-		for _, bk := range vm.BuiltinKits {
-			if bk.Name == kitName {
-				display = bk.Display
-				break
-			}
-		}
-		var kitFrames []string
-		if k, ok := ks.Get(kitName); ok {
-			kitFrames = k.Frames
-		}
-		n := 0
-		for _, fid := range kitFrames {
-			if enabledSet[fid] {
-				n++
-			}
-		}
-		if n > 0 {
-			fmt.Fprintf(w, `
-      <span class="gw-kit-chip" data-applied-kit=%q>
-        %s <span class="gw-kit-count">%d</span>
-        <button class="gw-kit-clear" hx-post="/policy/kits/clear" hx-vals='{"name":%q,"repo":%q}' aria-label="Clear %s">×</button>
-      </span>`, kitName, htmlEsc(display), n, kitName, vm.Repo, htmlEsc(display))
-			total += n
-		}
-	}
-	return total
+	fmt.Fprint(w, `</div>`)
 }
 
 // computeAppliedGroupPills emits one pill per category that has at least one
@@ -1303,13 +1281,8 @@ func (h policyHandlers) toggleFrame(w http.ResponseWriter, r *http.Request) {
 	vm := buildPolicyView(h.policyRoot, repo, fp.Enabled)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 
-	// OOB 1: kits row
-	fmt.Fprint(w, `<div id="gw-policy-kits-row" hx-swap-oob="outerHTML" class="gw-policy-applied">Currently applied kits:`)
-	kn := computeAppliedKitPills(w, vm)
-	if kn == 0 {
-		fmt.Fprint(w, ` <span class="sub">none</span>`)
-	}
-	fmt.Fprint(w, `</div>`)
+	// OOB 1: kit cards
+	renderKitCards(w, vm, true)
 
 	// OOB 2: groups row
 	fmt.Fprint(w, `<div id="gw-policy-groups-row" hx-swap-oob="outerHTML" class="gw-policy-applied">Currently applied groups:`)

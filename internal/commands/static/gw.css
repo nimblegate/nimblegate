@@ -862,3 +862,18 @@ a.gw-tile:hover{border-color:var(--gw-line-strong);text-decoration:none}
 .gw-ctxbar-note{font-size:var(--gw-fs-sm)}
 .gw-nextpush{display:inline-flex;align-items:center;gap:var(--gw-sp-2);flex-wrap:wrap;font-size:var(--gw-fs-sm)}
 .gw-pop .gw-np-findings{margin:0}
+
+/* Policy: kit cards. */
+.gw-sec-head{display:flex;align-items:center;gap:var(--gw-sp-2) var(--gw-sp-3);flex-wrap:wrap;margin:var(--gw-sp-4) 0 var(--gw-sp-3)}
+.gw-sec-head h2{margin:0;font-size:var(--gw-fs-lg)}
+.gw-kits{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:var(--gw-sp-3)}
+.gw-kit{display:flex;flex-direction:column;gap:6px;padding:var(--gw-sp-3) var(--gw-sp-4);border:1px solid var(--gw-border-subtle);border-radius:var(--gw-r);background:var(--gw-bg-panel)}
+.gw-kit.gw-kit-on{border-color:var(--gw-line-strong)}
+.gw-kit-head{display:flex;align-items:center;gap:var(--gw-sp-2);font-size:var(--gw-fs-md)}
+.gw-kit-head .gw-faint{font-size:var(--gw-fs-xs);font-variant-numeric:tabular-nums}
+.gw-kit-desc{font-size:var(--gw-fs-sm);color:var(--gw-text-muted);min-height:3em;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.gw-kit-bar{height:4px;border-radius:2px;background:var(--gw-line);overflow:hidden}
+.gw-kit-bar i{display:block;height:100%;background:var(--gw-series-1)}
+.gw-kit-actions{display:flex;align-items:center;gap:var(--gw-sp-2);flex-wrap:wrap;margin-top:2px;min-height:24px}
+.gw-kit-actions form{margin:0}
+#gw-userkit-formslot:not(:empty){margin-top:var(--gw-sp-3)}

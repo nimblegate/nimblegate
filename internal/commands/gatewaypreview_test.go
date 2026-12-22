@@ -312,7 +312,7 @@ func TestPolicyPage_readOnlyDisablesEditOnlyKitControls(t *testing.T) {
 		}
 		body := w.Body.String()
 		hasForm := strings.Contains(body, `hx-get="/policy/kits/new-form"`)
-		live := regexp.MustCompile(`action="/policy/kits/preview"[^>]*>(<input[^>]*>)*<button type="submit" class="gw-kit-apply">`).MatchString(body)
+		live := regexp.MustCompile(`action="/policy/kits/preview"[^>]*>(<input[^>]*>)*<button type="submit" class="gw-btn gw-btn-sm gw-kit-apply">`).MatchString(body)
 		if edits != hasForm || edits != live {
 			t.Errorf("allow-edits=%v: new-form link=%v, enabled kit apply=%v", edits, hasForm, live)
 		}
