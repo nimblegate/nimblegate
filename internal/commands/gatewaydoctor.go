@@ -201,13 +201,13 @@ func healthTabStrip(active, repo string) string {
 	}
 	cls := func(t string) string {
 		if t == active {
-			return "autopr-tab active"
+			return ` class="active"`
 		}
-		return "autopr-tab"
+		return ""
 	}
-	return `<nav class="autopr-tabs">
-<a href="/health?tab=status` + repoArg + `" class="` + cls("status") + `">Status</a>
-<a href="/health?tab=diagnostics` + repoArg + `" class="` + cls("diagnostics") + `">Diagnostics</a>
+	return `<nav class="gw-tabs gw-health-tabs">
+<a href="/health?tab=status` + repoArg + `"` + cls("status") + `>Status</a>
+<a href="/health?tab=diagnostics` + repoArg + `"` + cls("diagnostics") + `>Diagnostics</a>
 </nav>`
 }
 

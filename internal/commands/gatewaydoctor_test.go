@@ -38,7 +38,7 @@ func TestRenderHealthDiagnostics(t *testing.T) {
 	}
 
 	strip := healthTabStrip("diagnostics", "")
-	if !strings.Contains(strip, `autopr-tab active">Diagnostics`) {
+	if !strings.Contains(strip, `class="active">Diagnostics`) {
 		t.Fatalf("diagnostics tab not marked active: %s", strip)
 	}
 }

@@ -162,8 +162,9 @@ func TestHealthHandler_rendersExpectedSurfaces(t *testing.T) {
 	body := rec.Body.String()
 	for _, want := range []string{
 		// Per-repo line surfaces - these are the operator's primary signal.
-		"Repo: repoA", "Queue: 2", "Deadletter: 1",
-		"Repo: repoB", "Queue: 0",
+		`<tr data-repo="repoA"><td class="gw-name">repoA</td><td class="gw-num">2</td>`,
+		`<span class="gw-cnt gw-cnt-block">1</span>`,
+		`<tr data-repo="repoB"><td class="gw-name">repoB</td><td class="gw-num">0</td>`,
 		// The Investigate button only appears when deadletter > 0.
 		`hx-post="/health/investigate?repo=repoA"`,
 		// Daemon + disk status lines.
@@ -368,7 +369,7 @@ func TestHealth_brokenWhitelistRenders(t *testing.T) {
 	if err := renderHealth(&buf, d); err != nil {
 		t.Fatal(err)
 	}
-	if body := buf.String(); !strings.Contains(body, "<dt>Whitelist</dt>") || !strings.Contains(body, "removed-linter") {
+	if body := buf.String(); !strings.Contains(body, `<span class="gw-hcheck-nm">Whitelist</span>`) || !strings.Contains(body, "removed-linter") {
 		t.Errorf("health page missing the whitelist line or the offending entry")
 	}
 }

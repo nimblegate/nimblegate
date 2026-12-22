@@ -33,6 +33,8 @@ type healthData struct {
 	LastPollAgo    string
 	DiskFreeStatus string // icon name: "ok" | "warn" | "-" - paired with bytes
 	DiskFreeBytes  string
+	DiskKnown      bool
+	DiskUsedPct    int
 	Repos          []healthRepo
 	WebhookSuccess int // 0-100
 	CommentSuccess int // 0-100
@@ -142,6 +144,10 @@ func collectHealth(policyRoot, reposRoot string, startTime time.Time, now time.T
 		d.DiskFreeBytes = "unavailable"
 	} else {
 		d.DiskFreeBytes = formatBytes(free)
+		if total > 0 {
+			d.DiskKnown = true
+			d.DiskUsedPct = int((total - free) * 100 / total)
+		}
 		// Threshold: <10% free = warn, otherwise ok. Same heuristic as most
 		// of the disk-low monitors in the wild; keeps the operator from
 		// finding out about a full disk when the gateway starts refusing
@@ -350,68 +356,11 @@ func formatBytes(n uint64) string {
 	return fmt.Sprintf("%d B", n)
 }
 
-var healthTmpl = template.Must(template.New("health").Funcs(template.FuncMap{"icon": gwicons.HTML}).Parse(`<h2 class="gw-pagehead">Health</h2>
-<p class="gw-pagedesc">Notification rail telemetry: queue depth, deadletter counts, recent delivery success. Refresh manually; values are computed on each request.</p>
-
-<section class="frame">
-<h3 class="gw-section-head">Service status</h3>
-<dl class="gw-health">
-<dt>Dashboard service</dt><dd><span class="gw-health-status-ok">{{icon "ok"}}</span> running (PID {{.PID}}, uptime {{.Uptime}})</dd>
-<dt>Daemon loop</dt><dd><span class="gw-health-status-ok">{{icon "ok"}}</span> running (last successful drain {{.LastPollAgo}})</dd>
-<dt>Disk free</dt><dd>{{icon .DiskFreeStatus}} {{.DiskFreeBytes}}</dd>
-{{if .ConfigIssues}}<dt>Gateway config</dt><dd><span class="gw-health-status-warn">{{icon "warn"}}</span> {{range .ConfigIssues}}{{.}}<br>{{end}}</dd>{{end}}
-{{if .WhitelistIssues}}<dt>Whitelist</dt><dd><span class="gw-health-status-warn">{{icon "warn"}}</span> {{range .WhitelistIssues}}{{.}}<br>{{end}}</dd>{{end}}
-{{if .StagingStatus}}<dt>Scan staging</dt><dd>{{if ne .StagingStatus "-"}}<span class="gw-health-status-{{.StagingStatus}}">{{icon .StagingStatus}}</span> {{end}}{{if .StagingDir}}<code>{{.StagingDir}}</code> - {{end}}{{.StagingDetail}}</dd>{{end}}
-{{if .MemPressureStatus}}<dt>Memory pressure</dt><dd>{{if eq .MemPressureStatus "-"}}{{.MemPressureDetail}}{{else}}<span class="gw-health-status-{{.MemPressureStatus}}">{{icon .MemPressureStatus}}</span> {{.MemPressureDetail}}{{end}}</dd>{{end}}
-{{if .KitUpdateRepos}}<dt>Kit updates</dt><dd><span class="gw-health-status-warn">{{icon "warn"}}</span> {{len .KitUpdateRepos}} repo(s) can add new kit frames: {{range $i, $r := .KitUpdateRepos}}{{if $i}}, {{end}}<a href="/policy?repo={{$r}}">{{$r}}</a>{{end}}</dd>{{end}}{{if gt .ScanFailures24h 0}}<dt>Gate scans</dt><dd><span class="gw-health-status-warn">{{icon "warn"}}</span> {{.ScanFailures24h}} push(es) could not be scanned in 24h{{if .ScanFailureLast}} - {{.ScanFailureLast}}{{end}}</dd>{{end}}
-{{if .SkeletonChecked}}<dt>Repo connection</dt><dd>{{if eq .SkeletonIssuesTotal 0}}<span class="gw-health-status-ok">{{icon "ok"}}</span> all {{.SkeletonReposTotal}} repo(s) connected{{else}}<span class="gw-health-status-warn">{{icon "warn"}}</span> {{.SkeletonIssuesTotal}} issue(s) across {{.SkeletonReposIssues}} repo(s){{if gt .SkeletonBlocking 0}}, {{.SkeletonBlocking}} blocking{{end}}, see <a href="/repos" style="color:var(--gw-accent)">Repos</a> to fix{{end}}</dd>{{end}}
-{{with .Maintenance}}
-<dt>Maintenance</dt><dd><span class="gw-health-status-ok">{{icon "ok"}}</span> gc every {{.Interval}}, last sweep {{.LastSweepAgo}} ({{.RepoCount}} repo(s){{if gt .ErrorCount 0}}, {{icon "warn"}} {{.ErrorCount}} error(s){{end}}); next in {{.NextSweepIn}}
-  {{if .SessionSummary}}<div class="gw-maint-task">{{.SessionSummary}}</div>{{end}}
-  {{if .TmpOrphansSummary}}<div class="gw-maint-task">{{.TmpOrphansSummary}}</div>{{end}}
-  {{if .DeadletterSummary}}<div class="gw-maint-task">{{.DeadletterSummary}}</div>{{end}}
-  {{if .PerRepo}}<details class="gw-maint-details"><summary>per-repo gc</summary>
-    <table class="fr">
-      <thead><tr><td class="k">Repo</td><td class="k">Ago</td><td class="k">Took</td><td class="k">Status</td></tr></thead>
-      <tbody>{{range .PerRepo}}
-      <tr><td>{{.Repo}}</td><td>{{.Ago}}</td><td>{{.Took}}</td><td>{{if .Err}}<span class="gw-health-status-warn">{{icon "warn"}}</span> {{.Err}}{{else}}<span class="gw-health-status-ok">{{icon "ok"}}</span>{{end}}</td></tr>
-      {{end}}</tbody>
-    </table>
-  </details>{{end}}</dd>
-{{end}}
-</dl>
-</section>
-
-<section class="frame">
-<h3 class="gw-section-head">Notification queue per repo</h3>
-{{if .Repos}}
-<table class="fr gw-feed">
-  <thead><tr><td class="k">Repo</td><td class="k">Queue</td><td class="k">Last drain</td><td class="k">Deadletter</td><td class="k">Relay</td></tr></thead>
-  <tbody>{{range .Repos}}
-  <tr><td>Repo: {{.Name}}</td><td>Queue: {{.QueueDepth}}</td><td>{{.LastDrainAgo}}</td><td>Deadletter: {{.DeadletterCount}}{{if gt .DeadletterCount 0}} <button type="button" hx-post="/health/investigate?repo={{.Name}}">Investigate</button>{{end}}</td><td>{{if .RelayKnown}}{{if .RelayOK}}<span class="gw-health-status-ok">{{icon "ok"}}</span> relay ok{{if gt .RelayDrifted 0}} <span class="gw-health-status-warn">was out of sync ({{.RelayDrifted}} refs re-pushed)</span>{{end}}{{else}}<span class="gw-health-status-fail">{{icon "reject"}}</span> relay failing: {{.RelayError}}{{end}}{{end}}</td></tr>
-  {{end}}</tbody>
-</table>
-{{else}}
-<p class="sub">No repos registered yet. Register one at <a href="/repos" style="color:var(--gw-accent)">Repos</a>.</p>
-{{end}}
-</section>
-
-<section class="frame">
-<h3 class="gw-section-head">Recent activity (last 24h)</h3>
-{{if .HasActivity}}
-<div class="gw-health-rate"><span class="label">Webhook delivery success</span><div class="gw-health-bar"><span style="width:{{.WebhookSuccess}}%"></span></div><span class="value">{{.WebhookSuccess}}%</span></div>
-<div class="gw-health-rate"><span class="label">PR comment success</span><div class="gw-health-bar"><span style="width:{{.CommentSuccess}}%"></span></div><span class="value">{{.CommentSuccess}}%</span></div>
-{{else}}
-<p class="sub">No notification-rail activity in the last 24h yet.</p>
-{{end}}
-</section>
-`))
-
 // renderHealth writes the /health body fragment into w (no shell chrome).
 // Exposed for tests that exercise the template alone; the HTTP handler wraps
 // the same render in the gateway shell.
 func renderHealth(w *bytes.Buffer, data healthData) error {
-	return healthTmpl.Execute(w, data)
+	return healthTmpl.Execute(w, buildHealthView(data))
 }
 
 // healthHandler is the HTTP handler for /health. Validates path, collects
@@ -430,6 +379,7 @@ func healthHandler(policyRoot, reposRoot, sshKeysPath string) http.HandlerFunc {
 		}
 		var body bytes.Buffer
 		repo := selectedRepo(r, policyRoot)
+		body.WriteString(`<div class="gw-ov-head"><h1>Health</h1><span class="gw-muted">computed when the page loads</span><span class="gw-spacer"></span><a class="gw-btn gw-btn-sm" href="/health?tab=` + tab + `">Recheck</a></div>`)
 		body.WriteString(healthTabStrip(tab, repo))
 		if tab == "diagnostics" {
 			online := r.URL.Query().Get("online") == "1"
@@ -447,7 +397,8 @@ func healthHandler(policyRoot, reposRoot, sshKeysPath string) http.HandlerFunc {
 			}
 		}
 		renderGwShell(w, gwLayout{
-			Title:   "gateway: health",
+			Title:   "Health",
+			V2:      true,
 			Chrome:  buildChrome("health", repo, policyRoot),
 			Content: template.HTML(body.String()),
 		})
