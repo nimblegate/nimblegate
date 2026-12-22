@@ -334,15 +334,17 @@ func (h *sshKeyHandlers) add(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	line := r.FormValue("pubkey")
-	if _, err := h.addKey(line); err != nil {
+	k, err := h.addKey(line)
+	if err != nil {
 		// Surface validation error to the user by round-tripping through the
 		// list page's `err` query string; the renderer shows it inline.
 		http.Redirect(w, r, "/ssh-keys?err="+escapeQuery(err.Error()), http.StatusSeeOther)
 		return
 	}
-	_ = gateway.AppendEvent(gatewayCfgRootFromKeysPath(h.keysPath), gateway.Event{
-		Event: "ssh-key-add",
-		OK:    true,
+	_ = gateway.AppendEvent(h.policyRoot, gateway.Event{
+		Event:   "ssh-key-add",
+		Payload: map[string]any{"fingerprint": k.Fingerprint},
+		OK:      true,
 	})
 	redirectAfterAction(w, r, "/ssh-keys")
 }
@@ -358,9 +360,10 @@ func (h *sshKeyHandlers) delete(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/ssh-keys?err="+escapeQuery(err.Error()), http.StatusSeeOther)
 		return
 	}
-	_ = gateway.AppendEvent(gatewayCfgRootFromKeysPath(h.keysPath), gateway.Event{
-		Event: "ssh-key-remove",
-		OK:    true,
+	_ = gateway.AppendEvent(h.policyRoot, gateway.Event{
+		Event:   "ssh-key-remove",
+		Payload: map[string]any{"fingerprint": fp},
+		OK:      true,
 	})
 	redirectAfterAction(w, r, "/ssh-keys")
 }
@@ -413,22 +416,6 @@ func escapeQuery(s string) string {
 		"\n", " ",
 	)
 	return r.Replace(s)
-}
-
-// gatewayCfgRootFromKeysPath is best-effort: the event log lives at the gateway
-// policy root. When keys live at /srv/gateway/ssh/authorized_keys the policy
-// root is typically /srv/gateway/cfg. Resolve sibling cfg/ dir; on container
-// deploys this is correct, on others the event simply gets dropped (the helper
-// returns "" and AppendEvent treats empty root as a no-op).
-func gatewayCfgRootFromKeysPath(keysPath string) string {
-	// /srv/gateway/ssh/authorized_keys → /srv/gateway/cfg
-	ssh := filepath.Dir(keysPath) // /srv/gateway/ssh
-	parent := filepath.Dir(ssh)   // /srv/gateway
-	cfg := filepath.Join(parent, "cfg")
-	if st, err := os.Stat(cfg); err == nil && st.IsDir() {
-		return cfg
-	}
-	return ""
 }
 
 // --- Rendering ---

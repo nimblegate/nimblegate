@@ -497,3 +497,36 @@ func TestSshKeys_kexHeader(t *testing.T) {
 		}
 	}
 }
+
+// Key add/remove events land in the dashboard's own policy root, whatever
+// directory the keys file lives in, and carry the fingerprint for /events.
+func TestSshKeys_HTTP_addRemoveLogEventsToPolicyRoot(t *testing.T) {
+	keysDir, policyRoot := t.TempDir(), t.TempDir()
+	h := &sshKeyHandlers{keysPath: filepath.Join(keysDir, "authorized_keys"), token: "tok", policyRoot: policyRoot}
+	post := func(path string, form url.Values, fn func(http.ResponseWriter, *http.Request)) {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("X-CSRF-Token", "tok")
+		fn(httptest.NewRecorder(), req)
+	}
+	post("/ssh-keys/add", url.Values{"pubkey": {makePubkey(t, "alice")}}, h.add)
+	keys, err := h.listKeys()
+	if err != nil || len(keys) != 1 {
+		t.Fatalf("listKeys = %v, %v", keys, err)
+	}
+	fp := keys[0].Fingerprint
+	post("/ssh-keys/delete", url.Values{"fingerprint": {fp}}, h.delete)
+
+	events, err := gateway.ReadEvents(policyRoot, nil)
+	if err != nil || len(events) != 2 {
+		t.Fatalf("events in policy root = %d, %v; want 2", len(events), err)
+	}
+	for i, want := range []string{"ssh-key-add", "ssh-key-remove"} {
+		if events[i].Event != want || events[i].Payload["fingerprint"] != fp {
+			t.Errorf("event %d = %s %v, want %s with fingerprint %s", i, events[i].Event, events[i].Payload, want, fp)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(keysDir, gateway.EventsFile)); err == nil {
+		t.Errorf("event log written next to the keys file")
+	}
+}
