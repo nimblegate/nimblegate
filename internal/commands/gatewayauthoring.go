@@ -59,44 +59,49 @@ var authoringTmpl = func() *template.Template {
 	t := template.New("authoring").Funcs(template.FuncMap{"mkrow": mkrow})
 	return template.Must(t.Parse(`
 {{define "checkRow"}}
-<div id="check-{{.Check.Name}}" class="hit">
-  <b>{{.Check.Name}}</b> <code>{{.Check.Patterns}}</code> /{{.Check.Regex}}/
+<div id="check-{{.Check.Name}}" class="gw-lint-row">
+  <b>{{.Check.Name}}</b> <code>{{.Check.Patterns}}</code> <code class="gw-lint-re">/{{.Check.Regex}}/</code><span class="gw-spacer"></span>
   {{if and $.AllowEdits (not .Check.ReadOnly)}}
-    <select name="severity" hx-post="/policy/check/severity" hx-target="#check-{{.Check.Name}}" hx-vals='{"name":"{{.Check.Name}}","repo":"{{$.Repo}}"}'>
+    <select class="gw-input gw-lint-sev" name="severity" hx-post="/policy/check/severity" hx-target="#authoring" hx-swap="outerHTML" hx-vals='{"name":"{{.Check.Name}}","repo":"{{$.Repo}}"}'>
       <option {{if eq .Check.Severity "BLOCK"}}selected{{end}}>BLOCK</option>
       <option {{if eq .Check.Severity "WARN"}}selected{{end}}>WARN</option>
       <option {{if eq .Check.Severity "INFO"}}selected{{end}}>INFO</option>
     </select>
-    <button hx-post="/policy/check/enabled" hx-target="#check-{{.Check.Name}}" hx-vals='{"name":"{{.Check.Name}}","repo":"{{$.Repo}}","enabled":"{{if .Check.Enabled}}false{{else}}true{{end}}"}'>{{if .Check.Enabled}}on{{else}}off{{end}}</button>
-    <button hx-post="/policy/check/delete" hx-target="next .checkrm-out" hx-swap="innerHTML" hx-vals='{"name":"{{.Check.Name}}","repo":"{{$.Repo}}"}'>delete</button>
+    <button class="gw-btn gw-btn-sm" hx-post="/policy/check/enabled" hx-target="#authoring" hx-swap="outerHTML" hx-vals='{"name":"{{.Check.Name}}","repo":"{{$.Repo}}","enabled":"{{if .Check.Enabled}}false{{else}}true{{end}}"}'>{{if .Check.Enabled}}on{{else}}off{{end}}</button>
+    <button class="gw-btn gw-btn-sm gw-btn-ghost" hx-post="/policy/check/delete" hx-target="next .checkrm-out" hx-swap="innerHTML" hx-vals='{"name":"{{.Check.Name}}","repo":"{{$.Repo}}"}'>delete</button>
     <span class="checkrm-out"></span>
   {{else}}
-    <span class="tag {{.Check.Severity}}">{{.Check.Severity}}</span>{{if .Check.ReadOnly}} <span class="loc">(read-only)</span>{{end}}
+    <span class="gw-pill gw-pill-plain {{if eq .Check.Severity "BLOCK"}}gw-pill-block{{else if eq .Check.Severity "WARN"}}gw-pill-warn{{else}}gw-pill-info{{end}}">{{.Check.Severity}}</span>{{if .Check.ReadOnly}} <span class="gw-faint">read-only</span>{{end}}
   {{end}}
 </div>
 {{end}}
 
 {{define "section"}}
-<div id="authoring" class="gw-authoring">
-  {{range .Checks}}{{template "checkRow" (mkrow $ .)}}{{end}}
+<div id="authoring" class="gw-lint">
+  {{if .Checks}}<div class="gw-panel gw-lint-list">{{range .Checks}}{{template "checkRow" (mkrow $ .)}}{{end}}</div>{{else if not .AllowEdits}}<div class="gw-empty">No custom linters. Start the dashboard with <code>--allow-edits</code> to write one.</div>{{end}}
   {{if .AllowEdits}}
-  <form id="lint-add">
-    <label class="gw-lint-starter">Start from a pattern
-      <select name="_starter" onchange="gwLintStarterApply(this)">
+  <form id="lint-add" class="gw-panel">
+    <div class="gw-panel-head"><h2>New linter</h2></div>
+    <div class="gw-panel-body gw-stack">
+    <div class="gw-field"><label for="lint-starter">Start from a pattern</label>
+      <select class="gw-input" id="lint-starter" name="_starter" onchange="gwLintStarterApply(this)">
         <option value="">(write your own)</option>
         {{range .Starters}}
         <option value="{{.ID}}" data-name="{{.Name}}" data-patterns="{{.Patterns}}" data-regex="{{.Regex}}" data-severity="{{.Severity}}" title="{{.Description}}">{{.Label}}</option>
         {{end}}
       </select>
-      <span class="gw-lint-starter-hint sub">Pick a starting pattern, then refine the name / globs / regex below. Your agent can help adjust the regex if it doesn't quite match what you want.</span>
-    </label>
-    <label>Name<input type="text" name="name" placeholder="lowercase, digits, dashes, e.g. internal-secret"></label>
-    <label>File patterns<input type="text" name="patterns" placeholder="comma-separated globs, e.g. *.go, src/**/*.ts"></label>
-    <label>Regex<input type="text" name="regex" placeholder="the pattern that flags a finding"></label>
-    <label>Severity<select name="severity"><option>WARN</option><option>INFO</option><option>BLOCK</option></select></label>
-    <div class="gw-authoring-actions">
-      <button type="button" hx-post="/policy/check/preview" hx-target="#preview" hx-vals='{"repo":"{{.Repo}}"}' hx-include="closest form" class="secondary">Preview</button>
-      <button type="submit" hx-post="/policy/check/add" hx-target="#authoring" hx-vals='{"repo":"{{.Repo}}"}' hx-include="closest form">Add check</button>
+      <span class="gw-faint gw-lint-hint">Pick a starting pattern, then refine the fields below. Your agent can help adjust the regex.</span>
+    </div>
+    <div class="gw-form-grid">
+      <div class="gw-field"><label for="lint-name">Name</label><input class="gw-input" id="lint-name" type="text" name="name" placeholder="lowercase, digits, dashes, e.g. internal-secret"></div>
+      <div class="gw-field"><label for="lint-patterns">File patterns</label><input class="gw-input" id="lint-patterns" type="text" name="patterns" placeholder="comma-separated globs, e.g. *.go, src/**/*.ts"></div>
+    </div>
+    <div class="gw-field"><label for="lint-regex">Regex</label><input class="gw-input gw-lint-re" id="lint-regex" type="text" name="regex" placeholder="the pattern that flags a finding"></div>
+    <div class="gw-field gw-lint-sevfield"><label for="lint-sev">Severity</label><select class="gw-input" id="lint-sev" name="severity"><option>WARN</option><option>INFO</option><option>BLOCK</option></select></div>
+    <div class="gw-lint-actions">
+      <button type="button" class="gw-btn" hx-post="/policy/check/preview" hx-target="#preview" hx-vals='{"repo":"{{.Repo}}"}' hx-include="closest form">Preview</button>
+      <button type="submit" class="gw-btn gw-btn-primary" hx-post="/policy/check/add" hx-target="#authoring" hx-swap="outerHTML" hx-vals='{"repo":"{{.Repo}}"}' hx-include="closest form">Add check</button>
+    </div>
     </div>
   </form>
   <div id="preview"></div>

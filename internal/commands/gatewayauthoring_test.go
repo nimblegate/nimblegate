@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -449,5 +450,30 @@ func TestNoAllowEdits_postRoutesReturn404(t *testing.T) {
 		if rec.Code != http.StatusNotFound {
 			t.Errorf("POST %s without allow-edits: status = %d, want 404", path, rec.Code)
 		}
+	}
+}
+
+// The severity, on/off and add controls get the whole section back, so each
+// must replace #authoring itself: a row target nests the section in the row.
+func TestAuthoring_controlsReplaceWholeSection(t *testing.T) {
+	lp := gateway.LinterPolicy{Linters: map[string]config.LinterConfig{
+		"x": {Kind: "regex", Patterns: []string{"*.go"}, Regex: "foo", Severity: "WARN"},
+	}}
+	html := renderAuthoringSection("demo", lp, true)
+	for _, route := range []string{"/policy/check/severity", "/policy/check/enabled", "/policy/check/add"} {
+		re := regexp.MustCompile(`hx-post="` + regexp.QuoteMeta(route) + `" hx-target="#authoring" hx-swap="outerHTML"`)
+		if !re.MatchString(html) {
+			t.Errorf("%s must target #authoring with outerHTML", route)
+		}
+	}
+}
+
+func TestAuthoring_readOnlyEmptyState(t *testing.T) {
+	html := renderAuthoringSection("demo", gateway.LinterPolicy{}, false)
+	if !strings.Contains(html, `class="gw-empty"`) {
+		t.Error("read-only with no linters must say so, not render blank")
+	}
+	if strings.Contains(renderAuthoringSection("demo", gateway.LinterPolicy{}, true), `class="gw-empty"`) {
+		t.Error("edit mode shows the add form, not the empty notice")
 	}
 }

@@ -1093,14 +1093,14 @@ func TestPolicyPage_CustomLintersHasSectionHead(t *testing.T) {
 		ActiveTab:  "linters",
 		Authoring:  `<p>my-check</p>`,
 	})
-	if !strings.Contains(body, `<h3 class="gw-section-head">Custom linters</h3>`) {
-		t.Error("Custom linters must have h3.gw-section-head heading")
+	if !strings.Contains(body, `<div class="gw-sec-head"><h2>Custom linters</h2>`) {
+		t.Error("Custom linters must have its section heading")
 	}
 	// Must NOT be inside a <details> wrapper.
 	if strings.Contains(body, `<details><summary>Custom linters</summary>`) {
 		t.Error("Custom linters must NOT be inside a <details><summary> wrapper")
 	}
-	if !strings.Contains(body, "Regex-based rules you authored") {
+	if !strings.Contains(body, "regex rules you write") {
 		t.Error("Custom linters section must include description paragraph")
 	}
 }
@@ -1137,8 +1137,8 @@ func TestPolicyPage_WhitelistPanelRenders(t *testing.T) {
 		ActiveTab:  "whitelist",
 		PolicyRoot: root,
 	})
-	if !strings.Contains(body, `Whitelist (1)`) {
-		t.Error("Whitelist panel heading missing: want 'Whitelist (1)'")
+	if !strings.Contains(body, `<h2>Whitelist</h2><span class="gw-cnt">1</span>`) {
+		t.Error("Whitelist panel heading missing: want the heading with count 1")
 	}
 	if !strings.Contains(body, "security/no-hardcoded-credentials") {
 		t.Error("Whitelist panel missing frame ID")
@@ -1183,7 +1183,7 @@ func TestPolicyPage_WhitelistPanelReadOnly(t *testing.T) {
 		t.Error("Whitelist panel must NOT show Remove button when AllowEdits=false")
 	}
 	// Panel still shows in read-only mode.
-	if !strings.Contains(body, `Whitelist (1)`) {
+	if !strings.Contains(body, `<h2>Whitelist</h2><span class="gw-cnt">1</span>`) {
 		t.Error("Whitelist panel must still be visible in read-only mode")
 	}
 }
@@ -1198,7 +1198,7 @@ func TestPolicyPage_TrailerSectionHeads(t *testing.T) {
 		PolicyRoot: root,
 		Authoring:  `<p>check</p>`,
 	})
-	if !strings.Contains(body, `<h3 class="gw-section-head">Custom linters</h3>`) {
+	if !strings.Contains(body, `<div class="gw-sec-head"><h2>Custom linters</h2>`) {
 		t.Error("Custom linters section head missing")
 	}
 	// Credential and archive sections must not appear on /policy.
@@ -1299,7 +1299,7 @@ func TestPolicyPage_timeEstimatesEditor(t *testing.T) {
 		t.Error("time-estimates editor heading missing on /policy")
 	}
 	if !strings.Contains(body, `name="tier-1"`) || !strings.Contains(body, `name="tier-6"`) {
-		t.Errorf("tier inputs missing (grid present: %v)", strings.Contains(body, "gw-te-grid"))
+		t.Errorf("tier inputs missing (grid present: %v)", strings.Contains(body, "gw-te2"))
 	}
 	if !strings.Contains(body, `/policy/repo/time-estimates`) {
 		t.Error("editor form must POST to the existing handler")
