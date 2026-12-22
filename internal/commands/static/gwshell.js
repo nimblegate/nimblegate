@@ -165,6 +165,25 @@
     if (tr) tr.setAttribute('data-on', cb.checked ? '1' : '0');
   });
 
+  // A button with data-gw-toggle shows or hides the element it names.
+  document.body.addEventListener('click', function (e) {
+    var btn = e.target.closest && e.target.closest('[data-gw-toggle]');
+    if (!btn) return;
+    var el = document.getElementById(btn.getAttribute('data-gw-toggle'));
+    if (!el) return;
+    el.hidden = !el.hidden;
+    btn.setAttribute('aria-expanded', el.hidden ? 'false' : 'true');
+    if (!el.hidden) { var f = el.querySelector('input:not([type=hidden]),select'); if (f) f.focus(); }
+  });
+  // Repos: filter cards by name.
+  var repoQ = document.getElementById('gw-repos-filter');
+  if (repoQ) repoQ.addEventListener('input', function () {
+    var q = repoQ.value.trim().toLowerCase();
+    document.querySelectorAll('#gw-repocards .gw-repocard').forEach(function (c) {
+      c.hidden = q !== '' && (c.getAttribute('data-repo') || '').indexOf(q) === -1;
+    });
+  });
+
   // Notification setup: Reveal shows or hides the secret field.
   document.body.addEventListener('click', function (e) {
     var btn = e.target.closest && e.target.closest('[data-notifrail-reveal]');

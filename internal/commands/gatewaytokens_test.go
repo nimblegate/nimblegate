@@ -237,8 +237,8 @@ func TestReposPage_tokenPanelAboveRepoTable(t *testing.T) {
 	policyRoot, reposRoot := filepath.Join(tmp, "policy"), filepath.Join(tmp, "repos")
 	seedActiveRepo(t, policyRoot, reposRoot, "demo")
 	body := renderReposBody(t, reposPageOpts{AllowEdits: true, CSRFToken: "tok", PolicyRoot: policyRoot})
-	tokens, table := strings.Index(body, "Upstream tokens"), strings.Index(body, "Active repos")
+	tokens, table := strings.Index(body, "Upstream tokens"), strings.Index(body, `id="gw-repocards"`)
 	if tokens < 0 || table < 0 || tokens > table {
-		t.Errorf("Upstream tokens at %d must come before Active repos at %d", tokens, table)
+		t.Errorf("Upstream tokens at %d must come before the repo cards at %d", tokens, table)
 	}
 }

@@ -105,8 +105,8 @@ func TestReposPage_EmptyState(t *testing.T) {
 		t.Error("empty state notice missing")
 	}
 	// Add form opens by default when no repos.
-	if !strings.Contains(body, `open`) {
-		t.Error("add form should be open by default when no repos")
+	if !strings.Contains(body, `id="gw-repos-add">`) {
+		t.Error("add form should be shown by default when no repos")
 	}
 }
 
