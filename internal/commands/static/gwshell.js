@@ -2,8 +2,11 @@
   var shell = document.querySelector('.gw-shell');
   if (!shell) return;
   var KEY = 'gwrail';
+  // At phone width the rail is an off-canvas drawer with its own transient
+  // data-drawer state; the saved desktop preference does not apply there.
+  var PHONE = window.matchMedia('(max-width: 760px)');
   var saved = localStorage.getItem(KEY);
-  if (saved) shell.setAttribute('data-rail', saved);
+  if (saved && !PHONE.matches) shell.setAttribute('data-rail', saved);
 
   var SET_DEFAULT = { gwrail: 'expanded', gwfeedinterval: '5', gwtz: 'local', gwtc: 'on', gwday: 'on' };
   var SET_ALLOWED = { gwrail: ['collapsed', 'expanded'], gwfeedinterval: ['0', '5', '15', '30'], gwtz: ['local', 'utc'], gwtc: ['on', 'off'], gwday: ['on', 'off'] };
@@ -450,17 +453,15 @@
     localStorage.setItem(KEY, 'hidden');
   });
 
-  // Mobile drawer: the top-bar hamburger opens the off-canvas rail, the backdrop
-  // closes it. Transient (not persisted) so it never overrides the desktop rail
-  // preference saved by the in-rail toggle above.
   var open = document.querySelector('[data-rail-open]');
   if (open) open.addEventListener('click', function () {
-    shell.setAttribute('data-rail', shell.getAttribute('data-rail') === 'expanded' ? 'collapsed' : 'expanded');
+    if (shell.hasAttribute('data-drawer')) shell.removeAttribute('data-drawer');
+    else shell.setAttribute('data-drawer', 'open');
   });
 
   var backdrop = document.querySelector('[data-rail-close]');
   if (backdrop) backdrop.addEventListener('click', function () {
-    shell.setAttribute('data-rail', 'collapsed');
+    shell.removeAttribute('data-drawer');
   });
 
   var sel = document.querySelector('[data-repo-switch]');
@@ -479,7 +480,7 @@
     el.addEventListener('change', function () {
       if (SET_ALLOWED[key] && SET_ALLOWED[key].indexOf(this.value) === -1) return;
       localStorage.setItem(key, this.value);
-      if (key === 'gwrail') shell.setAttribute('data-rail', this.value);
+      if (key === 'gwrail' && !PHONE.matches) shell.setAttribute('data-rail', this.value);
       if (key === 'gwtz') { gwApplyTz(document); gwDaySeparators(); }
       if (key === 'gwtc') document.body.dataset.tc = (this.value === 'off') ? 'off' : 'on';
       if (key === 'gwday') gwDaySeparators();
