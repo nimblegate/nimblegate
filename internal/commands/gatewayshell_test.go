@@ -175,3 +175,23 @@ func TestGwStylesheetServed(t *testing.T) {
 		t.Fatalf("revalidation: want 304 with no body, got %d", rec.Code)
 	}
 }
+
+// The 0.9.0 component classes must not reuse a class the older rules style
+// (an early .gw-menu did, and restyled the top bar on every page).
+func TestGwComponentClassesAreNew(t *testing.T) {
+	css := string(gwStylesheet)
+	i := strings.Index(css, "/* ==== 0.9.0 design tokens")
+	if i < 0 {
+		t.Fatal("0.9.0 section missing")
+	}
+	re := regexp.MustCompile(`\.(gw-[\w-]+)`)
+	old := map[string]bool{}
+	for _, m := range re.FindAllStringSubmatch(css[:i], -1) {
+		old[m[1]] = true
+	}
+	for _, m := range re.FindAllStringSubmatch(css[i:], -1) {
+		if old[m[1]] && m[1] != "gw-content" {
+			t.Errorf("new component class %q is already styled by older rules", m[1])
+		}
+	}
+}
