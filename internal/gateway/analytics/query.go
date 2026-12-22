@@ -120,6 +120,33 @@ func Stats(d *DB, q StatsQuery) (StatsResult, error) {
 	return res, frows.Err()
 }
 
+// PushTime is one decision's time and outcome, for charts over time.
+type PushTime struct {
+	Time   time.Time
+	Accept bool
+}
+
+// PushTimes returns every decision matching q, oldest first. Callers bucket
+// them in Go so days and hours follow the gateway's local time zone.
+func PushTimes(d *DB, q StatsQuery) ([]PushTime, error) {
+	where, args := whereClause(q, "")
+	rows, err := d.sql.Query(`SELECT ts, accept FROM decisions`+where+` ORDER BY ts`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []PushTime
+	for rows.Next() {
+		var ts int64
+		var accept int
+		if err := rows.Scan(&ts, &accept); err != nil {
+			return nil, err
+		}
+		out = append(out, PushTime{Time: time.Unix(ts, 0), Accept: accept == 1})
+	}
+	return out, rows.Err()
+}
+
 // PreventedStat is one frame's blocking-severity (BLOCK/ERROR) finding counts,
 // split by whether the parent push was rejected (actually prevented) or
 // accepted (modeled would-have - only arises in observe mode, where a blocking

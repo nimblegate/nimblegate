@@ -98,21 +98,21 @@ var gwTmpl = func() *template.Template {
 <p class="gw-feed-stats">{{.Summary.Repos}} repo(s) · {{.Summary.Accepts}} accepts · {{.Summary.Rejects}} rejects</p>
 {{if .Summary.TopBlock}}<p class="gw-feed-stats">Top block: <b>{{.Summary.TopBlock}}</b> ({{.Summary.TopBlockN}})</p>{{end}}
 <form class="gw-filters">
-  <select name="repo" hx-get="/feed" hx-target="#feed" hx-include="[name]">
+  <select name="repo" hx-get="/feed/rows" hx-target="#feed" hx-include="[name]">
     <option value="">all repos</option>
     {{$cur := .Filter.Repo}}{{range .Repos}}<option value="{{.}}"{{if eq . $cur}} selected{{end}}>{{.}}</option>{{end}}
   </select>
-  <label><input type="checkbox" name="rejects" value="1" hx-get="/feed" hx-target="#feed" hx-include="[name]"{{if .Filter.RejectsOnly}} checked{{end}}> only rejects</label>
-  <label><input type="checkbox" name="last100" value="1" hx-get="/feed" hx-target="#feed" hx-include="[name]"{{if .Filter.Last100}} checked{{end}}> last 100</label>
+  <label><input type="checkbox" name="rejects" value="1" hx-get="/feed/rows" hx-target="#feed" hx-include="[name]"{{if .Filter.RejectsOnly}} checked{{end}}> only rejects</label>
+  <label><input type="checkbox" name="last100" value="1" hx-get="/feed/rows" hx-target="#feed" hx-include="[name]"{{if .Filter.Last100}} checked{{end}}> last 100</label>
   <input type="search" id="feed-search" class="gw-searchbox" placeholder="filter feed…" aria-label="filter feed"><span id="feed-count" class="sub"></span>
   <span class="gw-statusfilter"><span class="sub">status:</span><span class="gw-sevchips"><button type="button" class="gw-feedchip fnd BLOCK" data-feedsev="BLOCK" aria-pressed="true">BLOCK</button><button type="button" class="gw-feedchip fnd WARN" data-feedsev="WARN" aria-pressed="true">WARN</button><button type="button" class="gw-feedchip fnd INFO" data-feedsev="INFO" aria-pressed="true">INFO</button><button type="button" class="gw-feedchip fnd" data-feedsev="clean" aria-pressed="true">clean</button></span></span>
   <span class="gw-export" title="exports every matching decision for the selected repo and only-rejects filter; the search box and status chips are not applied"><a href="/feed/export?format=jsonl{{if .Filter.Repo}}&repo={{.Filter.Repo | urlquery}}{{end}}{{if .Filter.RejectsOnly}}&rejects=1{{end}}" data-export-format="jsonl" hx-boost="false" download>Export JSONL</a> · <a href="/feed/export?format=csv{{if .Filter.Repo}}&repo={{.Filter.Repo | urlquery}}{{end}}{{if .Filter.RejectsOnly}}&rejects=1{{end}}" data-export-format="csv" hx-boost="false" download>Export CSV</a></span>
 </form>
-<div id="feed" hx-get="/feed" hx-trigger="load, every 5s" hx-include="[name]">{{template "rows" .}}</div>
+<div id="feed" hx-get="/feed/rows" hx-trigger="load, every 5s" hx-include="[name]">{{template "rows" .}}</div>
 <div id="feed-older">{{template "loadolder" .}}</div>
 </section>`))
 	template.Must(t.New("feed").Parse(`{{template "rows" .}}`))
-	template.Must(t.New("loadolder").Parse(`{{if .Summary.HasMore}}<button class="gw-loadolder" hx-get="/feed?before={{.Summary.OldestTime.UTC.Format "2006-01-02T15:04:05Z07:00"}}{{if .Filter.Repo}}&repo={{.Filter.Repo | urlquery}}{{end}}{{if .Filter.RejectsOnly}}&rejects=1{{end}}{{if .Filter.Last100}}&last100=1{{end}}" hx-target="this" hx-swap="outerHTML">Load older</button>{{end}}`))
+	template.Must(t.New("loadolder").Parse(`{{if .Summary.HasMore}}<button class="gw-loadolder" hx-get="/feed/rows?before={{.Summary.OldestTime.UTC.Format "2006-01-02T15:04:05Z07:00"}}{{if .Filter.Repo}}&repo={{.Filter.Repo | urlquery}}{{end}}{{if .Filter.RejectsOnly}}&rejects=1{{end}}{{if .Filter.Last100}}&last100=1{{end}}" hx-target="this" hx-swap="outerHTML">Load older</button>{{end}}`))
 	template.Must(t.New("olderpage").Parse(`{{template "rows" .}}{{template "loadolder" .}}`))
 	return t
 }()
@@ -245,11 +245,13 @@ func gatewayDashboard(args []string) int {
 		return vm
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/" {
-			http.NotFound(w, r)
-			return
-		}
+	mux.HandleFunc("/", serveHome(*policyRoot, *sshKeysPath))
+	mux.HandleFunc("/overview/body", serveOverview(*policyRoot, *sshKeysPath, true))
+	mux.HandleFunc("/overview/checks", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(overviewChecks(*policyRoot, *reposRoot, *sshKeysPath, r.Host, time.Now()))
+	})
+	mux.HandleFunc("/feed", func(w http.ResponseWriter, r *http.Request) {
 		repo := ""
 		if q := r.URL.Query().Get("repo"); validRepoName(q) {
 			// Only a valid name reaches path joins; anything else means "no repo".
@@ -258,7 +260,7 @@ func gatewayDashboard(args []string) int {
 		renderGwPage(w, load(r), policyRootNotice(*policyRoot), buildChrome("feed", repo, *policyRoot))
 	})
 	var feedCache feedRenderCache
-	mux.HandleFunc("/feed", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/feed/rows", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		name := "feed"
 		if r.URL.Query().Get("before") != "" {

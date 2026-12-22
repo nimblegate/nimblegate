@@ -56,7 +56,7 @@ func TestRenderGwShell_activeSectionAndRepoLinks(t *testing.T) {
 	if !strings.Contains(b, `href="/stats?repo=api" class="gw-railitem active"`) {
 		t.Errorf("active Stats link with repo query missing:\n%s", b)
 	}
-	if !strings.Contains(b, `href="/?repo=api"`) {
+	if !strings.Contains(b, `href="/feed?repo=api"`) {
 		t.Errorf("Feed link should carry repo query:\n%s", b)
 	}
 }

@@ -349,7 +349,7 @@ func readRecentNotificationEvents(auditPath, repoName string, cutoff time.Time, 
 			ev.Outcome = "queued"
 			ev.Symbol = "pending"
 		}
-		ev.EventLink = "/?repo=" + repoName
+		ev.EventLink = "/feed?repo=" + repoName
 		out = append(out, ev)
 	}
 	// Cap per-repo events (the caller aggregates + re-caps globally).

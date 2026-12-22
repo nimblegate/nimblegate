@@ -124,3 +124,28 @@ func TestStatsConcurrentReadDuringWrite(t *testing.T) {
 		t.Errorf("read during open write tx failed (WAL should allow it): %v", err)
 	}
 }
+
+func TestPushTimes(t *testing.T) {
+	db := seed(t)
+	defer db.Close()
+	all, err := PushTimes(db, StatsQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []PushTime{{time.Unix(100, 0), true}, {time.Unix(150, 0), true}, {time.Unix(200, 0), false}, {time.Unix(300, 0), false}}
+	if len(all) != len(want) {
+		t.Fatalf("got %d push times, want %d", len(all), len(want))
+	}
+	for i := range want {
+		if !all[i].Time.Equal(want[i].Time) || all[i].Accept != want[i].Accept {
+			t.Errorf("push %d = %+v, want %+v", i, all[i], want[i])
+		}
+	}
+	since, err := PushTimes(db, StatsQuery{Since: time.Unix(200, 0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(since) != 2 {
+		t.Errorf("since 200: got %d, want 2", len(since))
+	}
+}
