@@ -56,35 +56,7 @@ var reportRowOpts = []int{25, 50, 100, 250, reportMaxRows}
 // service enforces (clamp() caps MaxLimit here too).
 const reportMaxRows = 500
 
-var reportsTmpl = template.Must(template.New("reports").Parse(`<style>
-.report-controls{display:flex;gap:18px;margin:14px 0}
-.report-controls select{margin-left:6px}
-.report-buttons{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
-.report-buttons button{cursor:pointer}
-.report-search{display:flex;align-items:center;gap:10px;margin:12px 0 2px;flex-wrap:wrap}
-.report-search .sub{font-size:12px}
-.report-row[hidden],.report-row.hide{display:none}
-.report-title{margin:14px 0 6px}
-.report-pre{white-space:pre;background:var(--gw-bg-alt,#11151c);padding:10px 12px;border-radius:6px;overflow-x:auto;font-size:13px;line-height:1.4;margin:0 0 8px}
-.report-rows{background:var(--gw-bg-alt,#11151c);border-radius:6px;overflow-x:auto;margin:0 0 8px}
-.report-row{display:flex;gap:10px;align-items:baseline;padding:3px 10px;border-bottom:1px solid var(--gw-border-row,#1c222b);font-size:13px;line-height:1.35;width:max-content;min-width:100%;box-sizing:border-box}
-.report-row:last-child{border-bottom:0}
-.report-row time{flex:0 0 auto;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:12px}
-.report-row time.report-date{color:var(--gw-text-muted,#8a93a0)}
-.report-rb{flex:1 1 auto;white-space:pre}
-.report-head{color:var(--gw-text-muted,#8a93a0);font-size:12px;margin:10px 0 4px}
-.report-note{color:var(--gw-text-muted,#8a93a0);font-style:italic;background:rgba(202,162,74,.08);border-left:3px solid #caa24a;padding:4px 10px;margin:4px 0;font-size:12px;border-radius:0 4px 4px 0}
-.rb-ok{color:#3ec46d}
-.rb-rej{color:#e6675e;font-weight:600}
-.sev-block{color:#e6675e;font-weight:600}
-.sev-error{color:#e08a3c}
-.sev-warn{color:#caa24a}
-.sev-info{color:var(--gw-text-muted,#8a93a0)}
-.report-err{color:var(--gw-danger,#e66);margin:14px 0}
-.htmx-indicator{display:none;opacity:.7;margin:8px 0}
-.htmx-request #report-spin{display:block}
-</style>
-<section class="frame">
+var reportsTmpl = template.Must(template.New("reports").Parse(`<section class="frame">
   <h2 class="gw-section-head">Reports</h2>
   <p class="sub">One-click reports from the gate's own data: no agent or token needed. Pick a repo and window, then run a report.</p>
   <div class="report-controls">

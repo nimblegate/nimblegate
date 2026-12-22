@@ -350,20 +350,7 @@ func formatBytes(n uint64) string {
 	return fmt.Sprintf("%d B", n)
 }
 
-var healthTmpl = template.Must(template.New("health").Funcs(template.FuncMap{"icon": gwicons.HTML}).Parse(`<style>
-.gw-health{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0;font-size:13px}
-.gw-health dt{color:var(--gw-text-muted);font-weight:500}
-.gw-health dd{margin:0;color:var(--gw-text);font-variant-numeric:tabular-nums}
-.gw-health-status-ok{color:#5ee68e}
-.gw-health-status-warn{color:#e6905e}
-.gw-health-status-fail{color:#ff6b6b}
-.gw-health-rate{display:flex;align-items:center;gap:14px;margin:10px 0;font-size:13px}
-.gw-health-rate .label{color:var(--gw-text-muted);min-width:180px}
-.gw-health-rate .value{font-weight:600;color:var(--gw-text);font-variant-numeric:tabular-nums}
-.gw-health-bar{flex:1;max-width:240px;height:6px;background:var(--gw-bg-soft);border-radius:3px;overflow:hidden}
-.gw-health-bar > span{display:block;height:100%;background:var(--gw-accent)}
-</style>
-<h2 class="gw-pagehead">Health</h2>
+var healthTmpl = template.Must(template.New("health").Funcs(template.FuncMap{"icon": gwicons.HTML}).Parse(`<h2 class="gw-pagehead">Health</h2>
 <p class="gw-pagedesc">Notification rail telemetry: queue depth, deadletter counts, recent delivery success. Refresh manually; values are computed on each request.</p>
 
 <section class="frame">

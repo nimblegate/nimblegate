@@ -227,7 +227,6 @@ func renderSysInfoSection(info sysInfo) string {
 	}
 	row("Edit controls", editsLabel)
 	b.WriteString(`</table>`)
-	b.WriteString(`<style>.gw-sysinfo-table{width:100%;border-collapse:collapse}.gw-sysinfo-table td{padding:6px 10px;border-bottom:1px solid var(--gw-border-soft);font-size:13px;vertical-align:top}.gw-sysinfo-k{width:32%;color:var(--gw-text-muted)}.gw-sysinfo-v code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;color:var(--gw-text-soft);background:var(--gw-bg-soft);padding:1px 6px;border-radius:3px}.gw-dirty{font-size:11px;padding:1px 6px;border-radius:3px;margin-left:6px;cursor:help}.gw-dirty-warn{background:#5a3a14;color:#ffc97a;border:1px solid #8a5a20}.gw-dirty-info{background:var(--gw-bg-soft);color:var(--gw-text-muted);border:1px solid var(--gw-border-soft)}</style>`)
 	b.WriteString(`</section>`)
 	return b.String()
 }

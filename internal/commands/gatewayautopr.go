@@ -368,36 +368,7 @@ func firstFrameID(findings []gateway.Finding) string {
 	return ""
 }
 
-var autoPRTmpl = template.Must(template.New("autopr").Funcs(template.FuncMap{"icon": gwicons.HTML}).Parse(`<style>
-.autopr-hero{padding:18px 24px;background:linear-gradient(135deg,var(--gw-bg-panel),var(--gw-bg-soft));border:1px solid var(--gw-border);border-radius:8px;margin-bottom:24px}
-.autopr-hero h2{margin:0 0 8px;color:var(--gw-text);font-size:18px}
-.autopr-hero p{margin:0;color:var(--gw-text-soft);font-size:13px;line-height:1.5}
-.autopr-table{width:100%;border-collapse:collapse;margin:8px 0 24px}
-.autopr-table th{text-align:left;padding:8px 10px;background:var(--gw-bg-soft);font-size:11px;font-weight:600;color:var(--gw-text-muted);text-transform:uppercase;letter-spacing:.4px;border-bottom:1px solid var(--gw-border)}
-.autopr-table td{padding:10px;border-bottom:1px solid var(--gw-border-soft);font-size:13px}
-.autopr-table tbody tr:hover{background:var(--gw-bg-hover)}
-.autopr-table .num{text-align:right;font-variant-numeric:tabular-nums}
-.autopr-pill{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
-.autopr-pill-on{background:#0a3a1b;color:#5ee68e}
-.autopr-pill-off{background:var(--gw-bg-soft);color:var(--gw-text-fainter)}
-.autopr-pill-deadletter{background:#3a1a0a;color:#e6905e}
-.autopr-pill-loop{background:#1a2a3a;color:#5e9be6}
-.autopr-pill-queue{background:#2a2a0a;color:#e6d05e}
-.autopr-btn{display:inline-block;padding:4px 10px;border:1px solid var(--gw-border);border-radius:4px;color:var(--gw-text-soft);text-decoration:none;font-size:12px;background:var(--gw-bg-soft)}
-.autopr-btn:hover{background:var(--gw-bg-hover);color:var(--gw-text)}
-.autopr-loops{margin:8px 0 24px}
-.autopr-loop{display:flex;align-items:center;gap:12px;padding:10px;background:var(--gw-bg-panel);border:1px solid var(--gw-border);border-radius:6px;margin-bottom:6px}
-.autopr-loop .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;color:var(--gw-text-fainter)}
-.autopr-filter{margin:8px 0 14px;display:flex;align-items:center;gap:8px}
-.autopr-filter input{flex:1;max-width:340px;padding:7px 10px;font-size:13px;font-family:inherit;background:var(--gw-bg-soft);border:1px solid var(--gw-border);border-radius:4px;color:var(--gw-text)}
-.autopr-filter input:focus{outline:none;border-color:var(--gw-accent)}
-.autopr-filter-count{font-size:12px;color:var(--gw-text-fainter)}
-.autopr-activity{margin-top:8px}
-.autopr-activity-row{display:flex;gap:12px;padding:6px 0;font-size:12px;border-bottom:1px solid var(--gw-border-soft)}
-.autopr-activity-row time{color:var(--gw-text-fainter);min-width:120px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.autopr-empty{padding:24px;text-align:center;color:var(--gw-text-fainter);background:var(--gw-bg-panel);border:1px dashed var(--gw-border);border-radius:6px}
-</style>
-
+var autoPRTmpl = template.Must(template.New("autopr").Funcs(template.FuncMap{"icon": gwicons.HTML}).Parse(`
 <div class="autopr-hero">
 <h2>Auto-PR · the agent fix-loop</h2>
 <p>When the gateway rejects a push, it posts a structured comment on the upstream PR <strong>and</strong> fires a webhook with the same JSON payload. Agents listening on either rail (Claude Code, Cursor, Copilot, custom CI) see the rejection in machine-parseable form and can fix it themselves, the headline value moment.</p>
@@ -558,13 +529,7 @@ func autoPRTabStrip(activeTab, repoQuery string) string {
 		}
 		return "/auto-pr?tab=" + tab + "&amp;" + repoArg
 	}
-	return `<style>
-.autopr-tabs{display:flex;gap:2px;margin:0 0 18px;border-bottom:1px solid var(--gw-border);padding:0}
-.autopr-tab{display:inline-block;padding:10px 18px;color:var(--gw-text-muted);text-decoration:none;font-size:13px;font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px}
-.autopr-tab:hover{color:var(--gw-text)}
-.autopr-tab.active{color:var(--gw-accent);border-bottom-color:var(--gw-accent);font-weight:600}
-</style>
-<nav class="autopr-tabs">
+	return `<nav class="autopr-tabs autopr-tabs-flush">
 <a href="` + link("") + `" class="` + cls("dashboard") + `">Dashboard</a>
 <a href="` + link("repos") + `" class="` + cls("repos") + `">Repos</a>
 <a href="` + link("activity") + `" class="` + cls("activity") + `">Activity</a>

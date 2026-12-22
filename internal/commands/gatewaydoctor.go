@@ -205,13 +205,7 @@ func healthTabStrip(active, repo string) string {
 		}
 		return "autopr-tab"
 	}
-	return `<style>
-.autopr-tabs{display:flex;gap:2px;margin:18px 0;border-bottom:1px solid var(--gw-border);padding:0}
-.autopr-tab{display:inline-block;padding:10px 18px;color:var(--gw-text-muted);text-decoration:none;font-size:13px;font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px}
-.autopr-tab:hover{color:var(--gw-text)}
-.autopr-tab.active{color:var(--gw-accent);border-bottom-color:var(--gw-accent);font-weight:600}
-</style>
-<nav class="autopr-tabs">
+	return `<nav class="autopr-tabs">
 <a href="/health?tab=status` + repoArg + `" class="` + cls("status") + `">Status</a>
 <a href="/health?tab=diagnostics` + repoArg + `" class="` + cls("diagnostics") + `">Diagnostics</a>
 </nav>`
@@ -316,25 +310,7 @@ func hostNoPort(h string) string {
 	return h
 }
 
-var doctorTmpl = template.Must(template.New("doctor").Funcs(template.FuncMap{"icon": gwicons.HTML}).Parse(`<style>
-.gw-doc-ok{color:#5ee68e}
-.gw-doc-warn{color:#e6905e}
-.gw-doc-fail{color:#e06c75}
-.gw-doc-info{color:var(--gw-text-muted)}
-.gw-content .gw-doc-sec{margin:0 0 14px;padding:12px 16px;background:var(--gw-bg-control);border-radius:8px}
-.gw-doc-list{list-style:none;margin:6px 0;padding:0}
-.gw-doc-list li{padding:5px 0;border-bottom:1px solid var(--gw-border-subtle);font-size:13px}
-.gw-doc-list li:last-child{border-bottom:0}
-.gw-doc-name{color:var(--gw-text);font-weight:600;margin-left:4px}
-.gw-doc-reason{color:var(--gw-text-soft)}
-.gw-doc-fix{display:block;margin:2px 0 0 22px;color:var(--gw-text-muted);font-size:12px}
-.gw-doc-keys{list-style:none;margin:6px 0;padding:0;font-size:12px}
-.gw-doc-keys li{padding:3px 0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--gw-text-soft)}
-.gw-doc-steps{margin:6px 0;padding-left:20px;font-size:13px;color:var(--gw-text-soft)}
-.gw-doc-steps li{margin:6px 0}
-.gw-doc-steps pre{background:var(--gw-bg-control);padding:6px 10px;border-radius:4px;overflow-x:auto;font-size:12px;margin:4px 0 0}
-</style>
-<h2 class="gw-pagehead">Diagnostics</h2>
+var doctorTmpl = template.Must(template.New("doctor").Funcs(template.FuncMap{"icon": gwicons.HTML}).Parse(`<h2 class="gw-pagehead">Diagnostics</h2>
 <p class="gw-pagedesc">Read-only preflight: global gateway health, per-repo policy, and a copy-paste block to connect a dev machine. Nothing here changes state.</p>
 {{if .Online}}<p class="sub">Live connectivity checks ran (SSH gate dial + upstream auth).</p>{{else}}<p class="sub">Config-only view for speed. <a href="/health?tab=diagnostics&amp;online=1{{if .Repo}}&amp;repo={{.Repo}}{{end}}" style="color:var(--gw-accent)">Run live connectivity checks</a> (SSH gate + upstream auth; may take a few seconds per repo).</p>{{end}}
 

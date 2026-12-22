@@ -840,13 +840,7 @@ func policyTabStrip(activeTab, repo string) string {
 		return "autopr-tab"
 	}
 	q := "?repo=" + repo
-	return `<style>
-.autopr-tabs{display:flex;gap:2px;margin:18px 0;border-bottom:1px solid var(--gw-border);padding:0}
-.autopr-tab{display:inline-block;padding:10px 18px;color:var(--gw-text-muted);text-decoration:none;font-size:13px;font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px}
-.autopr-tab:hover{color:var(--gw-text)}
-.autopr-tab.active{color:var(--gw-accent);border-bottom-color:var(--gw-accent);font-weight:600}
-</style>
-<nav class="autopr-tabs">
+	return `<nav class="autopr-tabs">
 <a href="/policy` + q + `" class="` + cls("frames") + `">Frames</a>
 <a href="/policy` + q + `&amp;tab=linters" class="` + cls("linters") + `">Custom linters</a>
 <a href="/policy` + q + `&amp;tab=whitelist" class="` + cls("whitelist") + `">Whitelist</a>

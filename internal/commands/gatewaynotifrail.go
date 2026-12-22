@@ -41,43 +41,6 @@ func renderNotificationRailSection(w io.Writer, repo string, view notifRailView,
 	renderNotificationRailSectionWith(w, repo, view, allowEdits, csrfToken, saveErr, saveOK, notifRailRenderOpts{})
 }
 
-// notifRailFormStyle is the per-field layout for the notification-rail form.
-// Each text/number/textarea/select field renders on its own line with the
-// label above; checkbox/radio rows stay inline. Each <details> block (multi-bot
-// rotation, loop guardrails, delivery) gets framed padding so its nested fields
-// are visually grouped instead of bleeding into the parent form.
-const notifRailFormStyle = `<style>
-.gw-notifrail-form{font-size:13px;margin-top:12px}
-.gw-notifrail-form > label,
-.gw-notifrail-form details > label{display:block;margin:14px 0}
-.gw-notifrail-form label > input[type="text"],
-.gw-notifrail-form label > input[type="password"],
-.gw-notifrail-form label > input[type="number"],
-.gw-notifrail-form label > textarea{display:block;margin-top:6px;width:100%;max-width:520px;padding:7px 9px;font-size:13px;font-family:inherit;background:var(--gw-bg-soft);border:1px solid var(--gw-border);border-radius:4px;color:var(--gw-text);box-sizing:border-box}
-.gw-notifrail-form label > textarea{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;resize:vertical;min-height:60px}
-.gw-notifrail-form label > input[type="text"]:focus,
-.gw-notifrail-form label > input[type="password"]:focus,
-.gw-notifrail-form label > input[type="number"]:focus,
-.gw-notifrail-form label > textarea:focus{outline:none;border-color:var(--gw-accent);background:var(--gw-bg-panel)}
-.gw-notifrail-form label > input[type="checkbox"]{margin-right:6px;vertical-align:middle}
-.gw-notifrail-form fieldset.gw-notifrail-auth{border:1px solid var(--gw-border);border-radius:4px;padding:10px 14px 12px;margin:14px 0;max-width:520px}
-.gw-notifrail-form fieldset.gw-notifrail-auth legend{font-size:12px;color:var(--gw-text-muted);padding:0 6px;font-weight:500}
-.gw-notifrail-form fieldset.gw-notifrail-auth label{display:inline-block;margin:4px 18px 4px 0;font-size:13px}
-.gw-notifrail-form fieldset.gw-notifrail-auth label > input[type="radio"]{margin-right:5px;vertical-align:middle}
-.gw-notifrail-form button:not([type="submit"]){margin-top:8px;margin-right:6px;padding:5px 11px;border:1px solid var(--gw-border);border-radius:4px;background:var(--gw-bg-soft);color:var(--gw-text-muted);font-size:12px;font-family:inherit;cursor:pointer}
-.gw-notifrail-form button:not([type="submit"]):hover{background:var(--gw-bg-hover);color:var(--gw-text)}
-.gw-notifrail-form details{margin:20px 0;padding:14px 16px;border:1px solid var(--gw-border-soft);border-radius:6px;background:var(--gw-bg-soft)}
-.gw-notifrail-form details > summary{cursor:pointer;font-size:13px;font-weight:500;color:var(--gw-text);outline:none;list-style:revert}
-.gw-notifrail-form details[open] > summary{margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--gw-border-soft)}
-.gw-notifrail-form details > label:first-of-type{margin-top:0}
-.gw-notifrail-form .gw-notifrail-actions{margin-top:24px;padding-top:16px;border-top:1px solid var(--gw-border-soft);display:flex;gap:10px;flex-wrap:wrap}
-.gw-notifrail-form .gw-notifrail-actions button{padding:8px 20px;font-size:13px;font-weight:600;border:1px solid var(--gw-accent);background:var(--gw-accent);color:var(--gw-bg);border-radius:4px;cursor:pointer;font-family:inherit;margin:0}
-.gw-notifrail-form .gw-notifrail-actions button[name="reset"]{background:var(--gw-bg-soft);border-color:var(--gw-border);color:var(--gw-text-muted);font-weight:500}
-.gw-notifrail-form .gw-notifrail-actions button:hover{filter:brightness(1.1)}
-.gw-notifrail-form .warn,.gw-notifrail-form .ok{margin:12px 0;padding:8px 12px;border-radius:4px;font-size:13px}
-.gw-notifrail-form .ok{background:rgba(0,180,80,0.12);color:#5ee68e;border:1px solid rgba(94,230,142,0.3)}
-</style>`
-
 func renderNotificationRailSectionWith(w io.Writer, repo string, view notifRailView, allowEdits bool, csrfToken, saveErr string, saveOK bool, opts notifRailRenderOpts) {
 	if repo == "" {
 		return
@@ -94,7 +57,6 @@ func renderNotificationRailSectionWith(w io.Writer, repo string, view notifRailV
 		openAttr = " open"
 	}
 
-	fmt.Fprint(w, notifRailFormStyle)
 	if asPanel {
 		fmt.Fprint(w, `<section class="frame gw-notifrail">`)
 		fmt.Fprint(w, `<h3 class="gw-section-head">Notification rail · per-repo setup</h3>`)

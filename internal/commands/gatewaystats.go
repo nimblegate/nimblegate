@@ -76,13 +76,7 @@ func statsTabStrip(activeTab, repo, window string) template.HTML {
 		}
 		return "/stats?" + v.Encode()
 	}
-	return template.HTML(`<style>
-.autopr-tabs{display:flex;gap:2px;margin:18px 0;border-bottom:1px solid var(--gw-border);padding:0}
-.autopr-tab{display:inline-block;padding:10px 18px;color:var(--gw-text-muted);text-decoration:none;font-size:13px;font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px}
-.autopr-tab:hover{color:var(--gw-text)}
-.autopr-tab.active{color:var(--gw-accent);border-bottom-color:var(--gw-accent);font-weight:600}
-</style>
-<nav class="autopr-tabs">` +
+	return template.HTML(`<nav class="autopr-tabs">` +
 		`<a href="` + link("time-saved") + `" class="` + cls("time-saved") + `">Time saved</a>` +
 		`<a href="` + link("recurring") + `" class="` + cls("recurring") + `">Recurring findings</a>` +
 		`</nav>`)
