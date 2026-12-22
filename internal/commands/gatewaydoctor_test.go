@@ -27,7 +27,7 @@ func TestRenderHealthDiagnostics(t *testing.T) {
 	if !strings.Contains(html, "Diagnostics") {
 		t.Fatalf("diagnostics body missing header: %s", html)
 	}
-	if !strings.Contains(html, `class="gw-doc-fail"`) {
+	if !strings.Contains(html, `class="gw-hcheck gw-hcheck-fail"`) {
 		t.Fatalf("expected a FAIL line (seed repo has no gated refs): %s", html)
 	}
 	if !strings.Contains(html, "Connect a dev machine") {

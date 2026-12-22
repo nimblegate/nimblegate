@@ -508,7 +508,7 @@
 .gw-doc-name{color:var(--gw-text);font-weight:600;margin-left:4px}
 .gw-doc-reason{color:var(--gw-text-soft)}
 .gw-doc-fix{display:block;margin:2px 0 0 22px;color:var(--gw-text-muted);font-size:12px}
-.gw-doc-keys{list-style:none;margin:6px 0;padding:0;font-size:12px}
+.gw-keylist{list-style:none;margin:6px 0;padding:0;font-size:12px}
 .gw-doc-keys li{padding:3px 0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--gw-text-soft)}
 .gw-doc-steps{margin:6px 0;padding-left:20px;font-size:13px;color:var(--gw-text-soft)}
 .gw-doc-steps li{margin:6px 0}
@@ -937,3 +937,12 @@ a.gw-tile:hover{border-color:var(--gw-line-strong);text-decoration:none}
 .gw-hgrid{grid-template-columns:1fr 1fr}
 .gw-hgrid .gw-panel{min-width:0}
 @media(max-width:1000px){.gw-hgrid{grid-template-columns:1fr}}
+
+/* Health: diagnostics. */
+.gw-content code.gw-hcheck-fix{margin:3px 0 0;padding:0;background:none;border:0;font-size:var(--gw-fs-xs);color:var(--gw-text-soft);white-space:pre-wrap}
+.gw-pop-keys{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:var(--gw-fs-sm)}
+.gw-pop-keys code{font-size:var(--gw-fs-xs)}
+.gw-content details.gw-conn{border-top:1px solid var(--gw-border-subtle);padding:var(--gw-sp-2) var(--gw-sp-4);margin:0}
+.gw-content details.gw-conn>summary{cursor:pointer;font-size:var(--gw-fs-sm);color:var(--gw-accent)}
+.gw-content .gw-conn .gw-conn-steps{margin:var(--gw-sp-2) 0 0;padding-left:20px;font-size:var(--gw-fs-sm);display:flex;flex-direction:column;gap:var(--gw-sp-2)}
+.gw-content .gw-conn pre{margin:4px 0 0;padding:var(--gw-sp-2) var(--gw-sp-3);background:var(--gw-bg-input);border:1px solid var(--gw-border-subtle);border-radius:var(--gw-r-sm);font:var(--gw-fs-xs)/1.5 var(--gw-mono);white-space:pre-wrap;overflow-wrap:anywhere}
