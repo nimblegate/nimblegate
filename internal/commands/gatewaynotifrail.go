@@ -58,44 +58,60 @@ func renderNotificationRailSectionWith(w io.Writer, repo string, view notifRailV
 	}
 
 	if asPanel {
-		fmt.Fprint(w, `<section class="frame gw-notifrail">`)
-		fmt.Fprint(w, `<h3 class="gw-section-head">Notification rail · per-repo setup</h3>`)
+		fmt.Fprint(w, `<div class="gw-panel gw-notifrail gw-ov-gap"><div class="gw-panel-head"><h2>Notifications</h2>`)
+		if view.Enabled {
+			fmt.Fprint(w, `<span class="gw-pill gw-pill-ok">enabled</span>`)
+		} else {
+			fmt.Fprint(w, `<span class="gw-pill gw-pill-off">off</span>`)
+		}
+		fmt.Fprint(w, `<span class="gw-spacer"></span><span class="gw-muted">webhook and PR comment for rejected pushes</span></div><div class="gw-panel-body gw-stack">`)
 	} else {
 		fmt.Fprintf(w, `<details class="frame gw-notifrail"%s><summary class="gw-section-head">Notification rail</summary>`, openAttr)
+		fmt.Fprint(w, `<p class="sub">Webhook + PR-comment delivery for rejected pushes. Leave at defaults if you're happy with the single-bot defaults.</p>`)
 	}
-	fmt.Fprint(w, `<p class="sub">Webhook + PR-comment delivery for rejected pushes. Leave at defaults if you're happy with the single-bot defaults.</p>`)
-
-	if saveErr != "" {
-		fmt.Fprintf(w, `<div class="warn" data-notifrail-error="1">%s %s</div>`, gwicons.HTML("warn"), html.EscapeString(saveErr))
-	} else if saveOK {
-		fmt.Fprintf(w, `<div class="ok" data-notifrail-saved="1">%s Saved.</div>`, gwicons.HTML("ok"))
-	}
-
-	if !allowEdits {
-		fmt.Fprint(w, `<p class="sub">Read-only mode. Start the dashboard with <code>--allow-edits</code> to enable changes.</p>`)
+	closeWrap := func() {
 		if asPanel {
-			fmt.Fprint(w, `</section>`)
+			fmt.Fprint(w, `</div></div>`)
 		} else {
 			fmt.Fprint(w, `</details>`)
 		}
+	}
+
+	if saveErr != "" {
+		fmt.Fprintf(w, `<div class="gw-callout gw-callout-block" data-notifrail-error="1">%s <div class="gw-grow">%s</div></div>`, gwicons.HTML("warn"), html.EscapeString(saveErr))
+	} else if saveOK {
+		fmt.Fprintf(w, `<div class="gw-callout gw-callout-ok" data-notifrail-saved="1">%s <div class="gw-grow">Saved.</div></div>`, gwicons.HTML("ok"))
+	}
+
+	if !allowEdits {
+		fmt.Fprint(w, `<div class="gw-empty">Read-only mode. Start the dashboard with <code>--allow-edits</code> to enable changes.</div>`)
+		closeWrap()
 		return
+	}
+
+	field := func(label, input string) {
+		fmt.Fprintf(w, `<label class="gw-field"><span>%s</span>%s</label>`, label, input)
+	}
+	check := func(name string, on bool, label string) {
+		fmt.Fprintf(w, `<label class="gw-nr-check"><input type="checkbox" name="%s" value="1"%s> %s</label>`, name, checked(on), label)
 	}
 
 	// hx-post (not native method/action): csrfOK checks the X-CSRF-Token header,
 	// which hx-headers only attaches to htmx-driven requests. A native submit
 	// dropped the header and every save 403'd with "csrf".
-	fmt.Fprintf(w, `<form class="gw-notifrail-form" hx-post="/policy/notification/save" hx-headers='{"X-CSRF-Token":"%s"}'>`, html.EscapeString(csrfToken))
+	fmt.Fprintf(w, `<form class="gw-nr-form gw-stack" hx-post="/policy/notification/save" hx-headers='{"X-CSRF-Token":"%s"}'>`, html.EscapeString(csrfToken))
 	fmt.Fprintf(w, `<input type="hidden" name="repo" value="%s">`, html.EscapeString(repo))
 	fmt.Fprintf(w, `<input type="hidden" name="return_to" value="%s">`, html.EscapeString(returnTo))
 
-	// Enable + observe toggles
-	fmt.Fprintf(w, `<label><input type="checkbox" name="enabled" value="1"%s> Enable notifications for this repo</label>`, checked(view.Enabled))
-	fmt.Fprintf(w, `<label><input type="checkbox" name="observe_pr_comments" value="1"%s> Also send notifications in observe mode</label>`, checked(view.ObservePRComments))
+	fmt.Fprint(w, `<div class="gw-nr-checks">`)
+	check("enabled", view.Enabled, "Enable notifications for this repo")
+	check("observe_pr_comments", view.ObservePRComments, "Also send notifications in observe mode")
+	fmt.Fprint(w, `</div>`)
 
-	// Webhook URL + auth-mode + secret
-	fmt.Fprintf(w, `<label>Webhook URL <input type="text" name="webhook_url" value="%s" placeholder="https://hooks.example.com/…"></label>`, html.EscapeString(view.WebhookURL))
-	fmt.Fprintf(w, `<label><input type="checkbox" name="overlap_events" value="1"%s> Also send overlap events <span class="sub">(needs a webhook URL; the receiver must check the <code>event</code> field, since these are not rejections)</span></label>`, checked(view.OverlapEvents))
-	fmt.Fprint(w, `<fieldset class="gw-notifrail-auth"><legend>Auth mode</legend>`)
+	fmt.Fprint(w, `<h3 class="gw-nr-h">Webhook</h3>`)
+	field("Webhook URL", fmt.Sprintf(`<input class="gw-input" type="text" name="webhook_url" value="%s" placeholder="https://hooks.example.com/…">`, html.EscapeString(view.WebhookURL)))
+	check("overlap_events", view.OverlapEvents, `Also send overlap events <span class="gw-faint">(needs a webhook URL; the receiver must check the <code>event</code> field, since these are not rejections)</span>`)
+	fmt.Fprint(w, `<fieldset class="gw-nr-radios"><legend>Auth mode</legend>`)
 	for _, mode := range []struct{ value, label string }{
 		{"hmac", "HMAC (recommended)"},
 		{"bearer", "Bearer"},
@@ -109,54 +125,51 @@ func renderNotificationRailSectionWith(w io.Writer, repo string, view notifRailV
 	}
 	fmt.Fprint(w, `</fieldset>`)
 
-	// Secret is masked by default; the [Reveal] toggle is client-side
-	// (data-* attribute the JS reads on click). A separate Generate button
-	// posts to the random-secret endpoint and OOB-swaps a freshly-generated
-	// 32-byte hex secret into the input.
+	// Secret is masked by default; Reveal toggles the input type client-side.
+	// Generate posts to the random-secret endpoint, which swaps a freshly
+	// generated 32-byte hex secret into the input.
 	maskedSecret := ""
 	if view.HasSecret {
 		maskedSecret = strings.Repeat("•", 16)
 	}
-	fmt.Fprintf(w, `<label>Secret <input type="password" name="secret" id="notifrail-secret" value="%s" placeholder="HMAC signing key or Bearer token"><button type="button" data-notifrail-reveal>Reveal</button><button type="button" hx-post="/policy/notification/generate-secret" hx-headers='{"X-CSRF-Token":"%s"}' hx-vals='{"repo":"%s"}' hx-target="#notifrail-secret" hx-swap="outerHTML">Generate random</button></label>`,
-		html.EscapeString(maskedSecret), html.EscapeString(csrfToken), html.EscapeString(repo))
-	fmt.Fprintf(w, `<label>Auth header <input type="text" name="auth_header" value="%s" placeholder="optional override (default: X-Hub-Signature-256 or Authorization)"></label>`, html.EscapeString(view.AuthHeader))
+	fmt.Fprint(w, `<div class="gw-form-grid">`)
+	field("Secret", fmt.Sprintf(`<span class="gw-nr-secret"><input class="gw-input" type="password" name="secret" id="notifrail-secret" value="%s" placeholder="HMAC signing key or Bearer token"><button type="button" class="gw-btn gw-btn-sm" data-notifrail-reveal>Reveal</button><button type="button" class="gw-btn gw-btn-sm" hx-post="/policy/notification/generate-secret" hx-headers='{"X-CSRF-Token":"%s"}' hx-vals='{"repo":"%s"}' hx-target="#notifrail-secret" hx-swap="outerHTML">Generate random</button></span>`,
+		html.EscapeString(maskedSecret), html.EscapeString(csrfToken), html.EscapeString(repo)))
+	field("Auth header", fmt.Sprintf(`<input class="gw-input" type="text" name="auth_header" value="%s" placeholder="optional override (default: X-Hub-Signature-256 or Authorization)">`, html.EscapeString(view.AuthHeader)))
+	fmt.Fprint(w, `</div>`)
 
-	// Mention block
-	fmt.Fprintf(w, `<label>Default mention <input type="text" name="mention_default" value="%s" placeholder="@nimblegate-bot"></label>`, html.EscapeString(view.MentionDefault))
-	fmt.Fprintf(w, `<label><input type="checkbox" name="auto_tag_assignees" value="1"%s> Auto-tag PR assignees + reviewers</label>`, checked(view.AutoTagAssignees))
+	fmt.Fprint(w, `<h3 class="gw-nr-h">PR comment</h3>`)
+	field("Default mention", fmt.Sprintf(`<input class="gw-input gw-nr-short" type="text" name="mention_default" value="%s" placeholder="@nimblegate-bot">`, html.EscapeString(view.MentionDefault)))
+	check("auto_tag_assignees", view.AutoTagAssignees, "Auto-tag PR assignees + reviewers")
 
-	// Multi-bot rotation (collapsed; opt-in)
 	rotationOpen := ""
 	if len(view.RotationBots) > 1 {
 		rotationOpen = " open"
 	}
-	fmt.Fprintf(w, `<details%s><summary>Multi-bot rotation (opt-in)</summary>`, rotationOpen)
-	fmt.Fprintf(w, `<label>Bots (ordered, one per line) <textarea name="rotation_bots" rows="3" placeholder="@nimblegate-bot&#10;@nimblegate-bot-2">%s</textarea></label>`, html.EscapeString(strings.Join(view.RotationBots, "\n")))
-	fmt.Fprintf(w, `<label>Attempts per bot <input type="number" name="attempts_per_bot" min="1" value="%d"></label>`, view.AttemptsPerBot)
-	fmt.Fprintf(w, `<label><input type="checkbox" name="rotate_on_repeat_finding" value="1"%s> Rotate immediately on same finding</label>`, checked(view.RotateOnRepeatFinding))
-	fmt.Fprintf(w, `<label>Fallback human <input type="text" name="fallback_human" value="%s" placeholder="@operator"></label>`, html.EscapeString(view.FallbackHuman))
-	fmt.Fprint(w, `</details>`)
+	fmt.Fprintf(w, `<details class="gw-nr-fold"%s><summary>Multi-bot rotation (opt-in)</summary><div class="gw-stack">`, rotationOpen)
+	field("Bots (ordered, one per line)", fmt.Sprintf(`<textarea class="gw-input gw-nr-area" name="rotation_bots" rows="3" placeholder="@nimblegate-bot&#10;@nimblegate-bot-2">%s</textarea>`, html.EscapeString(strings.Join(view.RotationBots, "\n"))))
+	fmt.Fprint(w, `<div class="gw-form-grid">`)
+	field("Attempts per bot", fmt.Sprintf(`<input class="gw-input" type="number" name="attempts_per_bot" min="1" value="%d">`, view.AttemptsPerBot))
+	field("Fallback human", fmt.Sprintf(`<input class="gw-input" type="text" name="fallback_human" value="%s" placeholder="@operator">`, html.EscapeString(view.FallbackHuman)))
+	fmt.Fprint(w, `</div>`)
+	check("rotate_on_repeat_finding", view.RotateOnRepeatFinding, "Rotate immediately on same finding")
+	fmt.Fprint(w, `</div></details>`)
 
-	// Loop guardrails (collapsed; "defaults are fine")
-	fmt.Fprint(w, `<details><summary>Loop guardrails (defaults, usually leave alone)</summary>`)
-	fmt.Fprintf(w, `<label>Max attempts <input type="number" name="loop_max_attempts" min="1" value="%d"></label>`, view.LoopMaxAttempts)
-	fmt.Fprintf(w, `<label>Cooldown threshold count <input type="number" name="cooldown_threshold_count" min="1" value="%d"></label>`, view.CooldownThresholdCount)
-	fmt.Fprintf(w, `<label>Cooldown threshold window <input type="text" name="cooldown_threshold_window" value="%s" placeholder="5m"></label>`, html.EscapeString(view.CooldownThresholdWindow))
-	fmt.Fprintf(w, `<label>Cooldown duration <input type="text" name="cooldown_duration" value="%s" placeholder="10m"></label>`, html.EscapeString(view.CooldownDuration))
-	fmt.Fprint(w, `</details>`)
+	fmt.Fprint(w, `<details class="gw-nr-fold"><summary>Loop guardrails (defaults, usually leave alone)</summary><div class="gw-form-grid">`)
+	field("Max attempts", fmt.Sprintf(`<input class="gw-input" type="number" name="loop_max_attempts" min="1" value="%d">`, view.LoopMaxAttempts))
+	field("Cooldown threshold count", fmt.Sprintf(`<input class="gw-input" type="number" name="cooldown_threshold_count" min="1" value="%d">`, view.CooldownThresholdCount))
+	field("Cooldown threshold window", fmt.Sprintf(`<input class="gw-input" type="text" name="cooldown_threshold_window" value="%s" placeholder="5m">`, html.EscapeString(view.CooldownThresholdWindow)))
+	field("Cooldown duration", fmt.Sprintf(`<input class="gw-input" type="text" name="cooldown_duration" value="%s" placeholder="10m">`, html.EscapeString(view.CooldownDuration)))
+	fmt.Fprint(w, `</div></details>`)
 
-	// Delivery (collapsed)
-	fmt.Fprint(w, `<details><summary>Delivery (defaults)</summary>`)
-	fmt.Fprintf(w, `<label>Max attempts <input type="number" name="delivery_max_attempts" min="1" value="%d"></label>`, view.DeliveryMaxAttempts)
-	fmt.Fprintf(w, `<label>Backoff schedule (comma-separated) <input type="text" name="backoff_schedule" value="%s" placeholder="1m, 5m, 30m, 2h"></label>`, html.EscapeString(strings.Join(view.BackoffSchedule, ", ")))
-	fmt.Fprint(w, `</details>`)
+	fmt.Fprint(w, `<details class="gw-nr-fold"><summary>Delivery (defaults)</summary><div class="gw-form-grid">`)
+	field("Max attempts", fmt.Sprintf(`<input class="gw-input" type="number" name="delivery_max_attempts" min="1" value="%d">`, view.DeliveryMaxAttempts))
+	field("Backoff schedule (comma-separated)", fmt.Sprintf(`<input class="gw-input" type="text" name="backoff_schedule" value="%s" placeholder="1m, 5m, 30m, 2h">`, html.EscapeString(strings.Join(view.BackoffSchedule, ", "))))
+	fmt.Fprint(w, `</div></details>`)
 
-	fmt.Fprint(w, `<div class="gw-notifrail-actions"><button type="submit">Save</button> <button type="submit" name="reset" value="1">Reset section to defaults</button></div>`)
-	if asPanel {
-		fmt.Fprint(w, `</form></section>`)
-	} else {
-		fmt.Fprint(w, `</form></details>`)
-	}
+	fmt.Fprint(w, `<div class="gw-nr-actions"><button type="submit" class="gw-btn gw-btn-primary">Save</button><button type="submit" class="gw-btn gw-btn-ghost" name="reset" value="1">Reset section to defaults</button></div>`)
+	fmt.Fprint(w, `</form>`)
+	closeWrap()
 }
 
 func checked(b bool) string {
@@ -391,7 +404,7 @@ func (h notifRailHandlers) generateSecret(w http.ResponseWriter, r *http.Request
 	// Return the actual secret in the response - operator copies it out
 	// from this single response, then a regular Save with the secret in
 	// the form persists it. We don't GET-echo it again on later page loads.
-	fmt.Fprintf(w, `<input type="password" name="secret" id="notifrail-secret" value="%s">`, html.EscapeString(secret))
+	fmt.Fprintf(w, `<input class="gw-input" type="password" name="secret" id="notifrail-secret" value="%s">`, html.EscapeString(secret))
 }
 
 // parseNotifRailForm pulls form values into a notifRailView + extracts the

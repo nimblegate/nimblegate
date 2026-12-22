@@ -690,9 +690,9 @@ func autoPRSetupHandler(policyRoot string, allowEdits bool, csrfToken func() str
 
 		if repo == "" {
 			if len(repos) == 0 {
-				body.WriteString(`<section class="frame"><p class="sub">No repos registered yet. <a href="/repos" style="color:var(--gw-accent)">Register a repo</a> first, then return here to configure its notification rail.</p></section>`)
+				body.WriteString(`<div class="gw-empty gw-ov-gap">No repos registered yet. <a href="/repos">Register a repo</a> first, then come back to set up its notifications.</div>`)
 			} else {
-				body.WriteString(`<section class="frame"><p class="sub">Select a repo above to edit its notification rail.</p></section>`)
+				body.WriteString(`<div class="gw-empty gw-ov-gap">Pick a repo above to set up its notifications.</div>`)
 			}
 		} else {
 			view := loadNotifRailView(policyRoot, repo)
@@ -707,7 +707,8 @@ func autoPRSetupHandler(policyRoot string, allowEdits bool, csrfToken func() str
 		}
 
 		renderGwShell(w, gwLayout{
-			Title:   "gateway: Auto-PR · Setup",
+			Title:   "Auto-PR setup",
+			V2:      true,
 			Chrome:  buildChrome("auto-pr", repo, policyRoot),
 			Content: template.HTML(body.String()),
 		})
@@ -719,16 +720,13 @@ func autoPRSetupHandler(policyRoot string, allowEdits bool, csrfToken func() str
 // frame so it visually matches the rest of the Auto-PR tabs.
 func renderAutoPRRepoPicker(repos []string, current string) string {
 	var b bytes.Buffer
-	b.WriteString(`<section class="frame">`)
-	b.WriteString(`<h3 class="gw-section-head">Active repo</h3>`)
-	b.WriteString(`<div class="gw-repo-picker">`)
+	b.WriteString(`<div class="gw-ctxbar gw-ov-gap"><label class="gw-ctxbar-lbl" for="gw-autopr-repo">Repo</label>`)
 	if len(repos) == 0 {
-		b.WriteString(`<p class="sub">No repos registered. <a href="/repos" style="color:var(--gw-accent)">Register one in Repos</a></p>`)
+		b.WriteString(`<span class="gw-muted">No repos registered. <a href="/repos">Register one on Repos</a></span>`)
 	} else {
-		b.WriteString(`<form style="display:inline"><label for="gw-autopr-repo" style="font-size:12px;color:var(--gw-text-muted);margin-right:6px">Editing:</label>`)
-		b.WriteString(`<select name="repo" id="gw-autopr-repo" onchange="if(this.value===''){window.location='/auto-pr/config'}else if(this.value==='__repos'){window.location='/repos'}else{window.location='/auto-pr/config?repo='+encodeURIComponent(this.value)}">`)
+		b.WriteString(`<select class="gw-input gw-ctxbar-repo" name="repo" id="gw-autopr-repo" onchange="if(this.value===''){window.location='/auto-pr/config'}else if(this.value==='__repos'){window.location='/repos'}else{window.location='/auto-pr/config?repo='+encodeURIComponent(this.value)}">`)
 		if current == "" {
-			b.WriteString(`<option value="" selected>- pick a repo -</option>`)
+			b.WriteString(`<option value="" selected>pick a repo</option>`)
 		}
 		for _, r := range repos {
 			sel := ""
@@ -737,14 +735,10 @@ func renderAutoPRRepoPicker(repos []string, current string) string {
 			}
 			fmt.Fprintf(&b, `<option value="%s"%s>%s</option>`, html.EscapeString(r), sel, html.EscapeString(r))
 		}
-		b.WriteString(`<option value="__repos">- Manage repos →</option>`)
-		b.WriteString(`</select></form>`)
+		b.WriteString(`<option value="__repos">Manage repos</option>`)
+		b.WriteString(`</select>`)
 	}
 	b.WriteString(`</div>`)
-	if current != "" {
-		fmt.Fprintf(&b, `<p class="sub" style="margin-top:8px">Selected: <strong>%s</strong></p>`, html.EscapeString(current))
-	}
-	b.WriteString(`</section>`)
 	return b.String()
 }
 

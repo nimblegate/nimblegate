@@ -548,7 +548,7 @@ func TestRenderPolicyPage_doesNotEmbedNotifRail(t *testing.T) {
 	if err != nil {
 		t.Fatalf("renderPolicyPage: %v", err)
 	}
-	if strings.Contains(pageBuf.String(), "gw-notifrail-form") {
+	if strings.Contains(pageBuf.String(), "gw-nr-form") {
 		t.Errorf("policy page should not embed the notif rail edit form (lives on /auto-pr/config now):\n%s", pageBuf.String())
 	}
 }

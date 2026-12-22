@@ -165,6 +165,17 @@
     if (tr) tr.setAttribute('data-on', cb.checked ? '1' : '0');
   });
 
+  // Notification setup: Reveal shows or hides the secret field.
+  document.body.addEventListener('click', function (e) {
+    var btn = e.target.closest && e.target.closest('[data-notifrail-reveal]');
+    if (!btn) return;
+    var input = document.getElementById('notifrail-secret');
+    if (!input) return;
+    var show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    btn.textContent = show ? 'Hide' : 'Reveal';
+  });
+
   // Popovers open under the button that was clicked: name it the anchor (one
   // popover is open at a time, so one name is enough).
   var gwAnchor = null;
