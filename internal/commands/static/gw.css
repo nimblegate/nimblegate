@@ -976,3 +976,30 @@ a.gw-tile:hover{border-color:var(--gw-line-strong);text-decoration:none}
 .gw-content details.gw-nr-fold>summary{list-style:none;cursor:pointer;font-size:var(--gw-fs-sm);color:var(--gw-text-soft)}
 .gw-content details.gw-nr-fold[open]>summary{margin-bottom:var(--gw-sp-3)}
 .gw-nr-actions{display:flex;gap:var(--gw-sp-2)}
+
+/* Stats. */
+.gw-seg{display:inline-flex;border:1px solid var(--gw-line-strong);border-radius:var(--gw-r-sm);overflow:hidden}
+.gw-content .gw-seg a{padding:4px 10px;font-size:var(--gw-fs-sm);color:var(--gw-text-muted);text-decoration:none;border-left:1px solid var(--gw-line-strong)}
+.gw-content .gw-seg a:first-child{border-left:0}
+.gw-content .gw-seg a:hover{color:var(--gw-text);background:var(--gw-surface-hover)}
+.gw-content .gw-seg a.active{color:var(--gw-text);background:var(--gw-surface-raised)}
+.gw-stats-top{grid-template-columns:1fr 1fr}
+.gw-tiles.gw-tiles-2{grid-template-columns:1fr 1fr}
+.gw-hero{display:flex;align-items:baseline;gap:var(--gw-sp-2);margin:var(--gw-sp-1) 0}
+.gw-hero-num{font-size:34px;font-weight:650;line-height:1.1;font-variant-numeric:tabular-nums}
+.gw-hero-ctx{margin:0 0 var(--gw-sp-4);font-size:var(--gw-fs-sm)}
+.gw-hero-note{margin:var(--gw-sp-2) 0 0;font-size:var(--gw-fs-xs)}
+.gw-content details.gw-stats-frames{padding:0 var(--gw-sp-4) var(--gw-sp-3)}
+.gw-content code.gw-stats-loc{font-size:var(--gw-fs-xs);overflow-wrap:anywhere}
+.gw-wl-pop{width:400px}
+.gw-warn-text{color:var(--gw-warn-text)}
+@media(max-width:1000px){.gw-stats-top{grid-template-columns:1fr}}
+.gw-hero-2{font-size:var(--gw-fs-sm);padding-top:var(--gw-sp-3);border-top:1px solid var(--gw-border-subtle)}
+.gw-hero-2 b{font-size:var(--gw-fs-lg);margin:0 var(--gw-sp-1)}
+.gw-wl-hint{font-size:var(--gw-fs-xs)}
+.gw-wl-pop{max-height:min(560px,80vh);overflow:auto}
+.gw-wl-pop .wlscope{font-size:var(--gw-fs-xs)}
+.gw-content .gw-wl-pop .wlconfirm{text-align:left;white-space:normal}
+.gw-content table.gw-table td.gw-name{white-space:nowrap}
+.gw-content form.gw-stack{display:flex;flex-direction:column;gap:var(--gw-sp-2)}
+.gw-content table.gw-table td>time{white-space:nowrap}

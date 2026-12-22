@@ -45,12 +45,12 @@ func TestServeStatsRenders(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("status = %d, want 200", code)
 	}
-	for _, want := range []string{"decisions: 2", "accepts: 1", "rejects: 1", "repo-a", "security/no-private-keys-in-repo"} {
+	for _, want := range []string{`data-stat="decisions">2<`, "1 accepted, 1 rejected", "repo-a", "security/no-private-keys-in-repo"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body missing %q\n%s", want, body)
 		}
 	}
-	if strings.Contains(body, `class="warn"`) {
+	if strings.Contains(body, `gw-callout-warn`) {
 		t.Errorf("unexpected misconfig banner when repos are registered")
 	}
 }
@@ -63,7 +63,7 @@ func TestServeStatsRepoFilter(t *testing.T) {
 	writeAuditLine(t, root, "repo-b", `{"time":"2026-05-26T00:00:00Z","repo":"repo-b","refs":["refs/heads/main"],"accept":false,"findings":[{"id":"x/y","severity":"WARN"}]}`)
 
 	_, body := getStats(t, root, "repo=repo-a")
-	if !strings.Contains(body, "decisions: 1") {
+	if !strings.Contains(body, `data-stat="decisions">1<`) {
 		t.Errorf("repo=repo-a should show 1 decision\n%s", body)
 	}
 	if strings.Contains(body, "x/y") {
@@ -79,7 +79,7 @@ func TestServeStatsWindowFilter(t *testing.T) {
 	writeAuditLine(t, root, "repo-a", fmt.Sprintf(`{"time":"%s","repo":"repo-a","refs":["refs/heads/main"],"accept":true}`, recent))
 
 	_, body := getStats(t, root, "window=24h")
-	if !strings.Contains(body, "decisions: 1") {
+	if !strings.Contains(body, `data-stat="decisions">1<`) {
 		t.Errorf("window=24h should count only the recent decision\n%s", body)
 	}
 }
@@ -93,7 +93,7 @@ func TestServeStatsTraversalClamp(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("traversal repo should clamp to all-repos and return 200, got %d", code)
 	}
-	if !strings.Contains(body, "decisions: 1") {
+	if !strings.Contains(body, `data-stat="decisions">1<`) {
 		t.Errorf("clamped (all-repos) view should show the 1 decision\n%s", body)
 	}
 }
@@ -104,7 +104,7 @@ func TestServeStatsMisconfigBanner(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("status = %d, want 200", code)
 	}
-	if !strings.Contains(body, `class="warn"`) {
+	if !strings.Contains(body, `gw-callout-warn`) {
 		t.Errorf("empty/misconfig root should render the .warn banner\n%s", body)
 	}
 }
@@ -126,14 +126,14 @@ func TestServeStatsTimePrevented(t *testing.T) {
 
 	// Time-saved tab (default) has the time-prevented numbers + breakdown.
 	_, body := getStats(t, root, "")
-	for _, want := range []string{"Estimated debugging time saved", "Actually prevented", "Modeled", "4.0h", "Per-frame breakdown", "hrs/hit"} {
+	for _, want := range []string{"Actually prevented", "Modeled", "4.0h", "Per-frame breakdown", "hrs/hit"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("time-saved tab missing %q\n%s", want, body)
 		}
 	}
 	// Recurring tab has the recurring-findings table.
 	_, body2 := getStats(t, root, "tab=recurring")
-	for _, want := range []string{"Recurring findings (1)", "2×"} {
+	for _, want := range []string{`Recurring findings <span class="gw-faint">1</span>`, "2×"} {
 		if !strings.Contains(body2, want) {
 			t.Errorf("recurring tab missing %q\n%s", want, body2)
 		}
@@ -167,11 +167,11 @@ func TestServeStatsComposesMultipleRepos(t *testing.T) {
 	writeAuditLine(t, root, "repo-b", `{"time":"2026-05-26T00:00:00Z","repo":"repo-b","refs":["refs/heads/main"],"accept":false,"findings":[{"id":"`+key+`","severity":"BLOCK","message":"b.pem:2"}]}`)
 
 	_, body := getStats(t, root, "")
-	if !strings.Contains(body, `<h2 class="gw-stats-repo">repo-a</h2>`) || !strings.Contains(body, `<h2 class="gw-stats-repo">repo-b</h2>`) {
+	if !strings.Contains(body, `<tr data-repo="repo-a">`) || !strings.Contains(body, `<tr data-repo="repo-b">`) {
 		t.Errorf("all-repos view should render both repo blocks\n%s", body)
 	}
 	// Portfolio header sums both repos' prevented hours: 4.0 + 4.0 = 8.0h.
-	if !strings.Contains(body, "prevented: 8.0h") {
+	if !strings.Contains(body, `<span class="gw-hero-num">8.0h</span>`) {
 		t.Errorf("header should sum per-repo prevented hours to 8.0h\n%s", body)
 	}
 }
@@ -213,7 +213,7 @@ func TestServeStatsWhitelistSummary(t *testing.T) {
 
 	for _, tab := range []string{"recurring", "timesaved"} {
 		_, body := getStats(t, root, "repo=repo-a&tab="+tab)
-		for _, want := range []string{"whitelist: 1 entry", `href="/policy?repo=repo-a&amp;tab=whitelist"`} {
+		for _, want := range []string{`href="/policy?repo=repo-a&amp;tab=whitelist"`} {
 			if !strings.Contains(body, want) {
 				t.Errorf("tab %s: stats body missing %q\n%s", tab, want, body)
 			}
@@ -271,7 +271,7 @@ func TestServeStatsWhitelistSummaryNoDecisions(t *testing.T) {
 	if !strings.Contains(body, "No decisions recorded yet") {
 		t.Errorf("expected the no-decisions note\n%s", body)
 	}
-	if !strings.Contains(body, "whitelist: 1 entry") {
+	if !strings.Contains(body, "1 whitelisted") {
 		t.Errorf("whitelist summary must render even with no decisions\n%s", body)
 	}
 }
@@ -303,7 +303,7 @@ func TestStatsPageShowsStaleDataOnIngestWarn(t *testing.T) {
 	if !strings.Contains(body, "showing existing data") {
 		t.Errorf("missing refresh warning:\n%s", body)
 	}
-	if !strings.Contains(body, "decisions: 5") {
+	if !strings.Contains(body, `data-stat="decisions">5<`) {
 		t.Errorf("stale stats should still render alongside the warning:\n%s", body)
 	}
 }

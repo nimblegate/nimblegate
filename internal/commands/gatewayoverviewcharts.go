@@ -2,7 +2,10 @@
 
 package commands
 
-import "fmt"
+import (
+	"fmt"
+	"math"
+)
 
 // Chart geometry for the Overview, computed in Go so the page needs no
 // JavaScript: values become SVG coordinates, hover is a native <title>, and
@@ -49,10 +52,11 @@ func ovNiceMax(max int) (top, step int) {
 
 func buildColumns(days []string, acc, rej []int) *ovColumns {
 	const W, H, L, B, T = 640.0, 200.0, 30.0, 24.0, 16.0
-	const bw = 20.0
 	pw, ph := W-L-8, H-B-T
 	n := len(days)
 	slot := pw / float64(n)
+	bw := math.Min(20, slot*0.6)
+	every := (n + 6) / 7 // about seven day labels whatever the range
 	most, imax := 0, 0
 	for i := range days {
 		if acc[i]+rej[i] > most {
@@ -82,7 +86,7 @@ func buildColumns(days []string, acc, rej []int) *ovColumns {
 		if a+r > 0 && (i == imax || i == n-1) {
 			b.Val, b.ValY = fmt.Sprint(a+r), f1(y(a+r)-6)
 		}
-		if i%2 == 1 {
+		if (n-1-i)%every == 0 {
 			b.Tick = days[i]
 		}
 		c.Bars = append(c.Bars, b)
