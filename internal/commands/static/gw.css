@@ -18,6 +18,13 @@
  .gw-railtoggle:hover{color:var(--gw-text-soft)}
  .gw-railtoggle .ico svg{transition:transform .15s}
  .gw-shell[data-rail="collapsed"] .gw-railtoggle .ico svg{transform:rotate(180deg)}
+ .gw-railgroup{padding:14px 14px 4px;font:600 var(--gw-fs-xs)/1 var(--gw-sans);text-transform:uppercase;letter-spacing:.06em;color:var(--gw-text-fainter);white-space:nowrap}
+ .gw-shell:not([data-rail="expanded"]) .gw-railgroup{padding:0;margin:8px 12px;height:0;border-top:1px solid var(--gw-border-subtle)}
+ .gw-railitem{position:relative}
+ .gw-railbadge{margin-left:auto;min-width:20px;padding:1px 6px;border-radius:var(--gw-r-pill);background:var(--gw-bg-control);color:var(--gw-text-muted);font:600 var(--gw-fs-xs)/1.4 var(--gw-sans);text-align:center}
+ .gw-railbadge.gw-railbadge-warn{background:var(--gw-warn-tint);color:var(--gw-warn-text);border:1px solid var(--gw-warn-line)}
+ .gw-shell:not([data-rail="expanded"]) .gw-railbadge{display:none}
+ .gw-shell:not([data-rail="expanded"]) .gw-railbadge.gw-railbadge-warn{display:block;position:absolute;top:8px;left:30px;min-width:0;width:8px;height:8px;padding:0;border:0;background:var(--gw-warn-text);font-size:0}
  .gw-main{grid-column:2;min-width:0;display:flex;flex-direction:column}
  .gw-top{display:flex;align-items:center;gap:14px;padding:9px 18px;border-bottom:1px solid var(--gw-border-soft);background:var(--gw-bg-page)}
  .gw-top .gw-repolabel{font-size:12px;color:var(--gw-text-muted);font-weight:500;margin-right:-6px}

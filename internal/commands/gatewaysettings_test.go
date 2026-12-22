@@ -14,7 +14,7 @@ func TestSettingsPage_SystemTabDefault(t *testing.T) {
 	b := rec.Body.String()
 	for _, want := range []string{
 		`class="gw-rail"`,
-		`href="/settings" class="gw-railitem gw-bottom active"`,
+		`href="/settings" class="gw-railitem active"`,
 		// Tab strip with System active by default.
 		`href="/settings?tab=system" class="active">System</a>`,
 		`href="/settings?tab=display">Display</a>`,

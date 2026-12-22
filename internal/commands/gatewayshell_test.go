@@ -5,6 +5,8 @@ package commands
 import (
 	"net/http/httptest"
 	"nimblegate/internal/gateway"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -193,5 +195,41 @@ func TestGwComponentClassesAreNew(t *testing.T) {
 		if old[m[1]] && m[1] != "gw-content" {
 			t.Errorf("new component class %q is already styled by older rules", m[1])
 		}
+	}
+}
+
+func TestGwRail_groupsAndBadges(t *testing.T) {
+	root := t.TempDir()
+	for _, r := range []string{"api", "web"} {
+		if err := os.MkdirAll(filepath.Join(root, r), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, r, "gateway.toml"), []byte("mode = \"enforce\"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	render := func() string {
+		var b strings.Builder
+		if err := gwLayoutTmpl.ExecuteTemplate(&b, "gwrail", buildChrome("feed", "", root)); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	b := render()
+	cfg, ins := strings.Index(b, ">Configure<"), strings.Index(b, ">Insight<")
+	if cfg < 0 || ins < cfg || strings.Index(b, ">Repos<") < cfg || strings.Index(b, ">Stats<") < ins {
+		t.Errorf("rail groups missing or out of order:\n%s", b)
+	}
+	if !strings.Contains(b, `<span class="label">Repos</span><span class="gw-railbadge">2</span>`) {
+		t.Errorf("repos badge missing")
+	}
+	if strings.Contains(b, "gw-railbadge-warn") {
+		t.Errorf("health badge shown with no problems")
+	}
+	if err := gateway.WriteRelayStatus(root, "api", gateway.RelayStatus{OK: false, Error: "exit status 128"}); err != nil {
+		t.Fatal(err)
+	}
+	if b := render(); !strings.Contains(b, `gw-railbadge-warn" title="1 problem(s): see Health">1<`) {
+		t.Errorf("health badge missing for a failing relay")
 	}
 }
