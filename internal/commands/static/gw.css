@@ -1103,3 +1103,11 @@ a.gw-tile:hover{border-color:var(--gw-line-strong);text-decoration:none}
 ::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
 ::-webkit-scrollbar-thumb{background:var(--gw-line-strong);border-radius:8px;border:2px solid transparent;background-clip:padding-box}
 ::-webkit-scrollbar-thumb:hover{background-color:var(--gw-text-fainter)}
+
+/* Overview clock. */
+.gw-clock{font-size:var(--gw-fs-sm);color:var(--gw-text-muted);font-variant-numeric:tabular-nums}
+.gw-activity.gw-recent li{grid-template-columns:52px minmax(0,1fr) 64px 92px}
+.gw-recent-d{display:flex;justify-content:flex-end;min-width:0}
+.gw-recent-d .gw-pill{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gw-grid-2.gw-ov-split{grid-template-columns:1fr 1fr}
+@media(max-width:1200px){.gw-grid-2.gw-ov-split{grid-template-columns:1fr}}

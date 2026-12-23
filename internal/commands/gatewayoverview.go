@@ -34,18 +34,18 @@ type ovPill struct {
 }
 
 type ovRepo struct {
-	Name     string
-	LastPush ovPill
-	LastAgo  string
-	Relay    ovPill
-	Token    ovPill
-	Mode     ovPill
+	Name   string
+	lastAt time.Time
+	Relay  ovPill
+	Token  ovPill
+	Mode   ovPill
 }
 
 type ovPush struct {
 	Ago, Repo, Branch string
 	Pill              ovPill
 	Suppressed        int
+	Commit            gateway.RefDisplay // first pushed commit; URL empty when no upstream page can be worked out
 }
 
 type ovLoop struct {
@@ -71,7 +71,8 @@ type overviewData struct {
 	Attention  []string
 	Today      ovTile
 	Relay      ovTile
-	Repos      []ovRepo
+	Repos      []ovRepo // the ovRepoN most recently pushed
+	RepoTotal  int
 	Recent     []ovPush
 	Columns    *ovColumns
 	TopFrames  []ovHBar
@@ -88,6 +89,7 @@ type overviewData struct {
 
 const (
 	ovRecentN   = 5
+	ovRepoN     = 5
 	ovDays      = 14
 	ovHeatWeeks = 4
 	ovTopFrames = 6
@@ -106,22 +108,29 @@ func collectOverview(policyRoot, keysPath string, now time.Time) overviewData {
 			last[r.Repo] = r
 		}
 	}
+	linker := newCommitLinker(policyRoot)
 	for i, r := range recs {
 		if i == ovRecentN {
 			break
 		}
-		d.Recent = append(d.Recent, ovPush{
+		p := ovPush{
 			Ago: formatAgo(now.Sub(r.Time)), Repo: r.Repo, Branch: ovBranch(r),
 			Pill: ovDecisionPill(r), Suppressed: len(r.Suppressed),
-		})
+		}
+		for _, u := range r.RefUpdates {
+			if !u.IsDelete() && len(u.NewRev) >= 7 {
+				p.Commit = gateway.RefDisplay{Name: u.Name, ShortSHA: u.NewRev[:7], SHA: u.NewRev, URL: linker.URL(r.Repo, u.NewRev)}
+				break
+			}
+		}
+		d.Recent = append(d.Recent, p)
 	}
 
 	delivering, withUpstream := 0, 0
 	for _, name := range repos {
-		row := ovRepo{Name: name, LastPush: ovPill{"none", "gw-pill-off"}}
+		row := ovRepo{Name: name}
 		if r, ok := last[name]; ok {
-			row.LastPush = ovDecisionPill(r)
-			row.LastAgo = formatAgo(now.Sub(r.Time))
+			row.lastAt = r.Time
 		}
 		row.Mode = ovPill{"enforce", "gw-pill-plain"}
 		row.Relay = ovPill{"no upstream", "gw-pill-off"}
@@ -168,6 +177,11 @@ func collectOverview(policyRoot, keysPath string, now time.Time) overviewData {
 		}
 	}
 	sort.SliceStable(d.Loops, func(i, j int) bool { return d.Loops[i].Attempt > d.Loops[j].Attempt })
+	d.RepoTotal = len(d.Repos)
+	sort.SliceStable(d.Repos, func(i, j int) bool { return d.Repos[i].lastAt.After(d.Repos[j].lastAt) })
+	if len(d.Repos) > ovRepoN {
+		d.Repos = d.Repos[:ovRepoN]
+	}
 
 	d.Relay = ovTile{Label: "Relay", Href: "/repos", Value: fmt.Sprintf("%d / %d", delivering, withUpstream), Sub: "repos delivering upstream"}
 	switch {
@@ -438,7 +452,7 @@ func serveOverview(policyRoot, keysPath string, body bool) http.HandlerFunc {
 }
 
 var overviewTmpl = template.Must(template.New("overview").Parse(`
-{{define "page"}}<div class="gw-ov-head"><h1>Overview</h1></div>
+{{define "page"}}<div class="gw-ov-head"><h1>Overview</h1><span class="gw-spacer"></span><time class="gw-clock" data-gw-clock></time></div>
 <p class="gw-pagedesc">Everything the gateway is doing, on one screen. Each item links to the page where you act on it.</p>
 <div id="gw-ov" hx-get="/overview/body" hx-trigger="every 60s" hx-swap="innerHTML">{{.}}</div>{{end}}
 
@@ -452,13 +466,13 @@ var overviewTmpl = template.Must(template.New("overview").Parse(`
 {{if .Attention}}<div class="gw-callout gw-callout-warn gw-ov-gap"><div class="gw-grow"><b>{{len .Attention}} thing{{if gt (len .Attention) 1}}s need{{else}} needs{{end}} attention.</b>{{range .Attention}}<div class="gw-muted">{{.}}</div>{{end}}</div><a class="gw-btn gw-btn-sm" href="/health">Open Health</a></div>{{end}}
 <div class="gw-tiles gw-ov-gap">{{template "tile" .Today}}{{template "tile" .Relay}}<span class="gw-ov-checks" hx-get="/overview/checks" hx-trigger="load" hx-swap="outerHTML"><span class="gw-tile"><span class="gw-tile-label">Checks</span><span class="gw-tile-value gw-faint">...</span><span class="gw-tile-sub">gateway doctor</span></span><span class="gw-tile"><span class="gw-tile-label">Relay service</span><span class="gw-tile-value gw-faint">...</span><span class="gw-tile-sub">checking</span></span></span></div>
 {{if .NoRepos}}<div class="gw-empty gw-ov-gap"><b>No repos yet.</b><br>Add an SSH key and a repo, then push from your dev machine.<div class="gw-btn-row gw-ov-center"><a class="gw-btn gw-btn-primary" href="/repos">Add repo</a><a class="gw-btn" href="/ssh-keys">SSH keys</a></div></div>{{else}}
-<div class="gw-grid-2 gw-ov-gap">
-<div class="gw-panel"><div class="gw-panel-head"><h2>Repos</h2><span class="gw-spacer"></span><a href="/repos">All repos</a></div>
-<table class="gw-table"><thead><tr><th>Repo</th><th>Last push</th><th>Relay</th><th>Token</th><th>Mode</th></tr></thead><tbody>
-{{range .Repos}}<tr><td class="gw-name"><a href="/feed?repo={{.Name}}">{{.Name}}</a></td><td>{{template "pill" .LastPush}}{{if .LastAgo}} <span class="gw-faint">{{.LastAgo}}</span>{{end}}</td><td>{{template "pill" .Relay}}</td><td>{{template "pill" .Token}}</td><td>{{template "pill" .Mode}}</td></tr>
+<div class="gw-grid-2 gw-ov-split gw-ov-gap">
+<div class="gw-panel"><div class="gw-panel-head"><h2>Repos</h2><span class="gw-muted">{{if gt .RepoTotal (len .Repos)}}{{len .Repos}} of {{.RepoTotal}}, most recently pushed{{else}}{{.RepoTotal}}{{end}}</span><span class="gw-spacer"></span><a href="/repos">All repos</a></div>
+<table class="gw-table"><thead><tr><th>Repo</th><th>Relay</th><th>Token</th><th>Mode</th></tr></thead><tbody>
+{{range .Repos}}<tr><td class="gw-name"><a href="/feed?repo={{.Name}}">{{.Name}}</a></td><td>{{template "pill" .Relay}}</td><td>{{template "pill" .Token}}</td><td>{{template "pill" .Mode}}</td></tr>
 {{end}}</tbody></table></div>
 <div class="gw-panel"><div class="gw-panel-head"><h2>Recent pushes</h2><span class="gw-spacer"></span><a href="/feed">Feed</a></div>
-<div class="gw-panel-body gw-ov-list">{{if .Recent}}<ul class="gw-activity">{{range .Recent}}<li><span class="gw-activity-when">{{.Ago}}</span><span class="gw-activity-what"><b>{{.Repo}}</b> <span class="gw-muted">{{.Branch}}</span>{{if .Suppressed}} <span class="gw-tag">{{.Suppressed}} suppressed</span>{{end}}</span>{{template "pill" .Pill}}</li>{{end}}</ul>{{else}}<p class="gw-muted">No pushes recorded yet.</p>{{end}}</div></div>
+<div class="gw-panel-body gw-ov-list">{{if .Recent}}<ul class="gw-activity gw-recent">{{range .Recent}}<li><span class="gw-activity-when">{{.Ago}}</span><span class="gw-activity-what"><b>{{.Repo}}</b> <span class="gw-muted">{{.Branch}}</span>{{if .Suppressed}} <span class="gw-tag">{{.Suppressed}} suppressed</span>{{end}}</span>{{with .Commit}}{{if .ShortSHA}}{{if .URL}}<a class="gw-tag gw-sha gw-activity-sha" href="{{.URL}}" target="_blank" rel="noopener" title="open commit {{.SHA}} upstream">{{.ShortSHA}}</a>{{else}}<span class="gw-tag gw-sha gw-activity-sha" data-copy="{{.SHA}}" title="commit {{.SHA}} - click to copy">{{.ShortSHA}}</span>{{end}}{{else}}<span></span>{{end}}{{else}}<span></span>{{end}}<span class="gw-recent-d">{{template "pill" .Pill}}</span></li>{{end}}</ul>{{else}}<p class="gw-muted">No pushes recorded yet.</p>{{end}}</div></div>
 </div>
 {{if .ChartErr}}<div class="gw-callout gw-callout-warn gw-ov-gap"><div class="gw-grow">Charts: {{.ChartErr}}</div></div>{{end}}
 <div class="gw-grid-2 gw-ov-gap">

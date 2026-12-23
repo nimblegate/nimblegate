@@ -3,6 +3,7 @@
 package commands
 
 import (
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -211,5 +212,32 @@ func TestOverview_largeHistoryStaysQuick(t *testing.T) {
 	}
 	if took > 500*time.Millisecond {
 		t.Errorf("second load took %v; the Overview must not re-read whole logs", took)
+	}
+}
+
+// With more repos than fit, the Repos panel shows the five pushed most
+// recently, and a recent push carries its commit link to the upstream.
+func TestOverview_reposCappedByRecencyAndCommitLinks(t *testing.T) {
+	root := t.TempDir()
+	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	sha := "0123456789abcdef0123456789abcdef01234567"
+	for i := 0; i < 7; i++ {
+		name := fmt.Sprintf("r%d", i)
+		ovSeedRepo(t, root, name, "enabled = true\nupstream-url = \"https://github.com/acme/"+name+".git\"\n", gateway.AuditRecord{
+			Time: now.Add(-time.Duration(i) * time.Hour), Repo: name, Accept: true,
+			RefUpdates: []gateway.RefUpdate{{Name: "refs/heads/main", OldRev: strings.Repeat("0", 40), NewRev: sha}},
+		})
+	}
+	d := collectOverview(root, "", now)
+	if d.RepoTotal != 7 || len(d.Repos) != 5 {
+		t.Fatalf("repos = %d of %d, want 5 of 7", len(d.Repos), d.RepoTotal)
+	}
+	for i, r := range d.Repos {
+		if r.Name != fmt.Sprintf("r%d", i) {
+			t.Errorf("repo %d = %s, want r%d (most recent first)", i, r.Name, i)
+		}
+	}
+	if len(d.Recent) == 0 || d.Recent[0].Commit.ShortSHA != "0123456" || d.Recent[0].Commit.URL != "https://github.com/acme/r0/commit/"+sha {
+		t.Errorf("recent push commit = %+v", d.Recent)
 	}
 }

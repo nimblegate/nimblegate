@@ -464,6 +464,21 @@
     shell.removeAttribute('data-drawer');
   });
 
+  // Overview clock: the browser's own time, in the Settings timezone choice.
+  // Nothing is read from the gateway.
+  var clock = document.querySelector('[data-gw-clock]');
+  function gwClockTick() {
+    var now = new Date();
+    var o = { timeZone: localStorage.getItem('gwtz') === 'utc' ? 'UTC' : undefined };
+    var p = {};
+    new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: o.timeZone })
+      .formatToParts(now).forEach(function (x) { p[x.type] = x.value; });
+    var t = now.toLocaleTimeString('en-GB', { hour12: false, timeZone: o.timeZone });
+    clock.textContent = p.weekday + ' ' + p.day + ' ' + p.month + ' ' + p.year + ' ' + t + (o.timeZone ? ' UTC' : '');
+    clock.setAttribute('datetime', now.toISOString());
+  }
+  if (clock) { gwClockTick(); setInterval(gwClockTick, 1000); }
+
   var sel = document.querySelector('[data-repo-switch]');
   if (sel) sel.addEventListener('change', function () {
     var u = new URL(location.href);
