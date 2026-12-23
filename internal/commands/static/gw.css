@@ -807,7 +807,7 @@ a.gw-tile:hover{border-color:var(--gw-line-strong);text-decoration:none}
 
 /* Overview page. */
 .gw-ov-head{display:flex;align-items:baseline;gap:var(--gw-sp-3);margin:0 0 var(--gw-sp-1)}
-.gw-ov-gap{margin-top:var(--gw-sp-4)}
+.gw-ov-gap{margin-top:20px}
 .gw-ov-checks{display:contents}
 .gw-ov-list{padding-top:var(--gw-sp-1);padding-bottom:var(--gw-sp-1)}
 .gw-ov-list p{margin:var(--gw-sp-2) 0}
@@ -1089,3 +1089,15 @@ a.gw-tile:hover{border-color:var(--gw-line-strong);text-decoration:none}
 .gw-content td.gw-ovl-refs{white-space:nowrap;font-family:var(--gw-mono);font-size:var(--gw-fs-xs)}
 .gw-content span.gw-tag.gw-ovl-file{margin:0 4px 4px 0}
 .gw-content table.gw-table td>time{white-space:nowrap}
+
+/* Page spacing: room under the top bar and at the sides; content capped so
+   tables and text lines stay readable on very wide screens. */
+.gw-content.gw-v2{padding:24px 32px 40px;max-width:1600px}
+@media(max-width:760px){.gw-content.gw-v2{padding:16px 16px 32px}}
+
+/* Scrollbars: thin, transparent track, thumb in the theme's line colour. */
+*{scrollbar-width:thin;scrollbar-color:var(--gw-line-strong) transparent}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--gw-line-strong);border-radius:8px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background-color:var(--gw-text-fainter)}
