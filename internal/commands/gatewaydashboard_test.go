@@ -50,7 +50,7 @@ func TestRenderPage(t *testing.T) {
 			t.Errorf("page missing %q", want)
 		}
 	}
-	for _, want := range []string{`class="gw-feedhead"`, `<span>Time</span>`, `<span>Repo / branch</span>`, `<span class="gw-feedhead-r">Decision</span>`, `class="gw-frow"`, `gw-pill-block">reject</span>`, `name="last100"`} {
+	for _, want := range []string{`class="gw-feedhead"`, `<span>Time</span>`, `<span>Repo / branch</span>`, `<span>PR comment</span><span class="gw-feedhead-r">Decision</span>`, `<span class="gw-frow-n">`, `class="gw-frow"`, `gw-pill-block">reject</span>`, `name="last100"`} {
 		if !strings.Contains(b, want) {
 			t.Errorf("feed table missing %q\n%s", want, b)
 		}
