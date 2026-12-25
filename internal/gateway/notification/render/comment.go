@@ -32,6 +32,7 @@ func Comment(n notification.Notification) string {
 	}
 	var b strings.Builder
 	writeStatusHeader(&b, n)
+	writePauseNotice(&b, n)
 	writeRotationBanner(&b, n)
 	writeExhaustionMessage(&b, n)
 	writeMentionLine(&b, n)
@@ -61,9 +62,90 @@ func resolvedComment(n notification.Notification) string {
 	fmt.Fprintf(&b, "**Repo:** `%s` · **Branch:** `%s`%s\n\n", n.Repo.Name, branch, prField)
 	fmt.Fprintln(&b, "The gateway re-checked the latest push and found no blocking findings. This fix-loop is closed.")
 	fmt.Fprintln(&b)
+	writeResolvedStory(&b, n)
 	writeFooter(&b, n)
 	writeHiddenData(&b, n)
 	return b.String()
+}
+
+// writeResolvedStory keeps the loop's history on the green comment: how many
+// pushes were rejected, whether the attempt limit was reached, and each
+// rejected push. Held pushes never got a comment of their own (the cooldown
+// held it and this resolution dropped it), so they are marked.
+func writeResolvedStory(b *strings.Builder, n notification.Notification) {
+	ls := n.LoopState
+	if ls == nil || len(ls.PreviousAttempts)+len(ls.HeldPushes) == 0 {
+		return
+	}
+	rejected := len(ls.PreviousAttempts) + len(ls.HeldPushes)
+	fmt.Fprintf(b, "Resolved on push %d after %d rejected push%s.", rejected+1, rejected, plural(rejected, "es"))
+	if ls.MaxAttempts > 0 && rejected >= ls.MaxAttempts {
+		fmt.Fprintf(b, " The attempt limit (%d) was reached at push %d", ls.MaxAttempts, ls.MaxAttempts)
+		if ls.Exhausted {
+			fmt.Fprint(b, " and human review was requested.")
+		} else {
+			fmt.Fprint(b, "; that push's comment was held by the comment pause and never posted.")
+		}
+	}
+	fmt.Fprintln(b)
+	fmt.Fprintln(b)
+	fmt.Fprintf(b, "<details>\n<summary>▾ Rejected pushes (%d)</summary>\n\n", rejected)
+	i := 0
+	line := func(a notification.AttemptRecord, note string) {
+		i++
+		fmt.Fprintf(b, "%d. %s · %s", i, shortSHA(a.SHA), a.Timestamp.UTC().Format("2006-01-02 15:04 UTC"))
+		if len(a.Frames) > 0 {
+			fmt.Fprintf(b, " · `%s`", strings.Join(a.Frames, "`, `"))
+		}
+		fmt.Fprintln(b, note)
+	}
+	for _, a := range ls.PreviousAttempts {
+		line(a, "")
+	}
+	for _, a := range ls.HeldPushes {
+		line(a, " · comment held by the pause")
+	}
+	fmt.Fprintln(b, "\n</details>")
+	fmt.Fprintln(b)
+}
+
+// writePauseNotice says the loop cooldown is holding comments back. The push
+// is still gated; only the comment waits.
+func writePauseNotice(b *strings.Builder, n notification.Notification) {
+	if n.LoopState == nil || n.LoopState.PausedUntil == nil {
+		return
+	}
+	fmt.Fprintf(b, "⏸ **Comments paused until %s**", n.LoopState.PausedUntil.UTC().Format("15:04 UTC"))
+	if n.LoopState.PauseRule != "" {
+		fmt.Fprintf(b, " after %s", n.LoopState.PauseRule)
+	}
+	sha := ""
+	if len(n.Push.Refs) > 0 {
+		sha = " " + shortSHA(n.Push.Refs[0].NewSHA)
+	}
+	fmt.Fprintf(b, ". Pushes are still gated: the findings below are from the latest push%s, which counts as the next attempt when the pause ends.\n\n", sha)
+}
+
+// shortSHA is left bare (no code span) so GitHub and Gitea link it to the commit.
+func shortSHA(s string) string {
+	if len(s) > 7 {
+		return s[:7]
+	}
+	return s
+}
+
+func plural(n int, suffix string) string {
+	if n == 1 {
+		return ""
+	}
+	return suffix
+}
+
+// cell makes text safe inside a markdown table cell: a bare | would end the
+// cell (frame messages say "curl|wget"), a newline would end the row.
+func cell(s string) string {
+	s = strings.ReplaceAll(s, "|", "\\|")
+	return strings.Join(strings.Fields(s), " ")
 }
 
 func writeStatusHeader(b *strings.Builder, n notification.Notification) {
@@ -186,7 +268,7 @@ func writeFindingsTable(b *strings.Builder, findings []notification.Finding, sev
 		if f.Line > 0 {
 			loc = fmt.Sprintf("%s:%d", f.File, f.Line)
 		}
-		fmt.Fprintf(b, "| %s | `%s` | `%s` | %s | %s |\n", sevLabel, f.FrameID, loc, f.Message, f.Hint)
+		fmt.Fprintf(b, "| %s | `%s` | `%s` | %s | %s |\n", sevLabel, cell(f.FrameID), cell(loc), cell(f.Message), cell(f.Hint))
 	}
 }
 
@@ -202,7 +284,11 @@ func writeHistory(b *strings.Builder, n notification.Notification) {
 		if a.Bot != "" {
 			bot = "`" + a.Bot + "`"
 		}
-		fmt.Fprintf(b, "- `%s` · %s · %s\n", a.SHA, a.Timestamp.UTC().Format("2006-01-02 15:04 UTC"), bot)
+		frames := ""
+		if len(a.Frames) > 0 {
+			frames = " · `" + strings.Join(a.Frames, "`, `") + "`"
+		}
+		fmt.Fprintf(b, "- `%s` · %s · %s%s\n", a.SHA, a.Timestamp.UTC().Format("2006-01-02 15:04 UTC"), bot, frames)
 	}
 	fmt.Fprintln(b, "\n</details>")
 	fmt.Fprintln(b)
@@ -223,11 +309,15 @@ func writeNextSteps(b *strings.Builder, n notification.Notification) {
 
 func writeFooter(b *strings.Builder, n notification.Notification) {
 	attempt := ""
-	if n.LoopState != nil && n.LoopState.PRAttemptCount > 0 {
+	if n.Event != "push.resolved" && n.LoopState != nil && n.LoopState.PRAttemptCount > 0 {
 		attempt = fmt.Sprintf(" · attempt %d/%d", n.LoopState.PRAttemptCount, n.LoopState.MaxAttempts)
 	}
+	updated := ""
+	if n.UpdatedAt != nil {
+		updated = " · updated " + n.UpdatedAt.UTC().Format("2006-01-02 15:04 UTC")
+	}
 	fmt.Fprintln(b, "---")
-	fmt.Fprintf(b, "*Posted by nimblegate %s · %s%s*\n", n.Gateway.Version, n.Gateway.InstanceID, attempt)
+	fmt.Fprintf(b, "*Posted by nimblegate %s · %s%s%s*\n", n.Gateway.Version, n.Gateway.InstanceID, attempt, updated)
 }
 
 func writeHiddenData(b *strings.Builder, n notification.Notification) {

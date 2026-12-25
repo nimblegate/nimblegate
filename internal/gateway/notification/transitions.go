@@ -62,7 +62,7 @@ func Transition(prev *PRState, ev RejectEvent, cfg LoopConfig) PRState {
 				PreviousAttempt:  collectFingerprints(ev.Findings),
 				AllAttemptsUnion: collectFingerprints(ev.Findings),
 			},
-			AttemptHistory: []HistoryEntry{{N: 1, SHA: ev.PushSHA, Timestamp: now, Bot: bot, FindingFingerprints: collectFingerprints(ev.Findings)}},
+			AttemptHistory: []HistoryEntry{{N: 1, SHA: ev.PushSHA, Timestamp: now, Bot: bot, FindingFingerprints: collectFingerprints(ev.Findings), Frames: collectFrames(ev.Findings)}},
 		}
 	}
 
@@ -139,6 +139,7 @@ func Transition(prev *PRState, ev RejectEvent, cfg LoopConfig) PRState {
 		Timestamp:           now,
 		Bot:                 next.Mention.CurrentBot,
 		FindingFingerprints: newFP,
+		Frames:              collectFrames(ev.Findings),
 		RotatedAfter:        rotated,
 		RotationReason:      rotationReason,
 	})
@@ -166,6 +167,20 @@ func ComputeCooldown(history []HistoryEntry, now time.Time, cfg CooldownConfig) 
 		return now.Add(cfg.Duration)
 	}
 	return time.Time{}
+}
+
+// collectFrames returns the distinct frame IDs of the blocking findings, in
+// order, for the attempt list on the PR comment.
+func collectFrames(findings []Finding) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, f := range findings {
+		if (f.Severity == "BLOCK" || f.Severity == "ERROR") && f.FrameID != "" && !seen[f.FrameID] {
+			seen[f.FrameID] = true
+			out = append(out, f.FrameID)
+		}
+	}
+	return out
 }
 
 func collectFingerprints(findings []Finding) []string {

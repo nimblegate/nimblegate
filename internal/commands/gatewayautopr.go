@@ -29,6 +29,7 @@ import (
 // Each row's Edit button deep-links to /policy?repo=X (where the actual
 // edit form lives - keeps the data source single).
 type autoPRData struct {
+	Now            time.Time
 	Repos          []autoPRRepo
 	ActiveLoops    []autoPRLoop
 	RecentActivity []autoPREvent
@@ -62,6 +63,7 @@ type autoPRLoop struct {
 	StickyURL    string
 	Exhausted    bool
 	ResetURL     string
+	PausedUntil  time.Time // loop cooldown: comments held until then
 }
 
 type autoPREvent struct {
@@ -76,7 +78,7 @@ type autoPREvent struct {
 }
 
 func collectAutoPR(policyRoot string, now time.Time) autoPRData {
-	d := autoPRData{}
+	d := autoPRData{Now: now}
 
 	cutoff := now.Add(-24 * time.Hour)
 
@@ -274,6 +276,7 @@ func readActiveLoops(stateDir, repoName string) []autoPRLoop {
 			CurrentBot:   s.Mention.CurrentBot,
 			StickyURL:    s.StickyComment.URL,
 			Exhausted:    s.Loop.Exhausted,
+			PausedUntil:  s.Loop.CooldownUntil,
 			ResetURL:     fmt.Sprintf("/feed/reset-loop?repo=%s&pr=%d", repoName, s.PRNumber),
 		})
 	}
@@ -410,6 +413,8 @@ func buildAutoPRView(d autoPRData) autoPRView {
 		if l.Exhausted {
 			v.Exhausted++
 			lv.State = "exhausted, needs a person"
+		} else if v.Now.Before(l.PausedUntil) {
+			lv.State = "comments paused until " + l.PausedUntil.UTC().Format("15:04") + "Z (too many rejects in a row); pushes still gated"
 		}
 		max := l.MaxAttempts
 		if max < l.AttemptCount {

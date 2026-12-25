@@ -46,6 +46,9 @@ type LoopCounters struct {
 	Paused        bool      `json:"paused,omitempty"`
 	CooldownUntil time.Time `json:"cooldown_until,omitempty"`
 	Exhausted     bool      `json:"exhausted,omitempty"`
+	// PauseNoticeFor is the CooldownUntil the sticky comment already says it
+	// is paused for, so each pause edits the comment once.
+	PauseNoticeFor time.Time `json:"pause_notice_for,omitempty"`
 }
 
 type MentionCounters struct {
@@ -66,6 +69,7 @@ type HistoryEntry struct {
 	Timestamp           time.Time `json:"ts"`
 	Bot                 string    `json:"bot,omitempty"`
 	FindingFingerprints []string  `json:"finding_fingerprints,omitempty"`
+	Frames              []string  `json:"frames,omitempty"`
 	RotatedAfter        bool      `json:"rotated_after,omitempty"`
 	RotationReason      string    `json:"rotation_reason,omitempty"`
 }
