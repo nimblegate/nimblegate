@@ -174,11 +174,11 @@ func deliveryErrorHint(lastError string) string {
 		return ""
 	}
 	switch {
-	case strings.Contains(lastError, "403"):
+	case strings.Contains(lastError, "HTTP 403"):
 		return "The upstream token can't read or post PR comments (HTTP 403). GitHub: a classic token with the repo scope, or fine-grained with Contents: Read and write + Pull requests: Read + Issues: Read and write (PR comments use the Issues API). Gitea: write:repository + write:issue (write:issue also grants reading comments). Fix the token, then click Retry now."
-	case strings.Contains(lastError, "404"):
+	case strings.Contains(lastError, "HTTP 404"):
 		return "Upstream returned 404 - repo or PR not found. Check the upstream URL and that an open PR exists for the branch, then Retry now."
-	case strings.Contains(lastError, "401"):
+	case strings.Contains(lastError, "HTTP 401"):
 		return "Upstream rejected the credential (HTTP 401). The token is wrong or expired - rotate it on the repo, then Retry now."
 	default:
 		return "Delivery to the upstream failed. Check the upstream URL + token, then click Retry now."

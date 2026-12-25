@@ -129,6 +129,10 @@ func TestDeliveryErrorHint(t *testing.T) {
 	if !strings.Contains(h, "Issues") || !strings.Contains(h, "repo") {
 		t.Errorf("403 hint should name the Issues + repo scopes, got %q", h)
 	}
+	// The upstream's own text now rides along; digits in it must not pick the hint.
+	if h := deliveryErrorHint("create comment: upstream: permanent error: HTTP 403: see doc 404 (needs: issues=write)"); !strings.Contains(h, "HTTP 403") {
+		t.Errorf("403 with upstream text misread, got %q", h)
+	}
 }
 
 func TestCollectAutoPR_surfacesLastError(t *testing.T) {
