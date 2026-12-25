@@ -50,6 +50,7 @@ type autoPRRepo struct {
 	LastErrorHint     string // actionable one-liner derived from LastError
 	Last24hSettled    int
 	Last24hAttempted  int // for the success-rate denominator
+	Last24hDropped    int // held by the loop cooldown, then replaced by a later update
 	ActiveLoopCount   int
 	EditURL           string
 }
@@ -132,7 +133,7 @@ func collectAutoPR(policyRoot string, now time.Time) autoPRData {
 
 		// 24h delivery stats from audit log.
 		auditPath := filepath.Join(policyRoot, repoName, "audit.log")
-		row.Last24hSettled, row.Last24hAttempted = countRecentSettled(auditPath, cutoff)
+		row.Last24hSettled, row.Last24hAttempted, row.Last24hDropped = countRecentSettled(auditPath, cutoff)
 
 		// Active loops (count + list).
 		stateDir := filepath.Join(policyRoot, repoName, "pr-comment-state")
@@ -206,7 +207,9 @@ func displayHost(rawURL string) string {
 }
 
 // countRecentSettled scans audit.log and returns (settled, attempted) counts
-// for notification-rail records within the cutoff window.
+// for notification-rail records within the cutoff window, plus how many of the
+// unsettled ones were dropped on purpose (a held comment superseded by a later
+// update), so the column does not read as a delivery failure.
 //
 // Settled, not delivered: the audit log is append-only and nothing writes an
 // outcome back into a record, so these fields are only ever populated by
@@ -215,10 +218,10 @@ func displayHost(rawURL string) string {
 // still queued or was deadlettered; anything else has left the queue, which
 // covers both a comment posted and a rejection on a ref with no open PR, where
 // the comment step is skipped by design. The column says what that supports.
-func countRecentSettled(auditPath string, cutoff time.Time) (settled, attempted int) {
+func countRecentSettled(auditPath string, cutoff time.Time) (settled, attempted, dropped int) {
 	f, err := os.Open(auditPath)
 	if err != nil {
-		return 0, 0
+		return 0, 0, 0
 	}
 	defer f.Close()
 	var records []gateway.AuditRecord
@@ -239,11 +242,15 @@ func countRecentSettled(auditPath string, cutoff time.Time) (settled, attempted 
 		if rec.Notification.Deadlettered {
 			continue
 		}
+		if rec.Notification.Dropped {
+			dropped++
+			continue
+		}
 		if rec.Notification.InlineSucceeded || !rec.Notification.DeliveredAt.IsZero() {
 			settled++
 		}
 	}
-	return settled, attempted
+	return settled, attempted, dropped
 }
 
 // readActiveLoops walks <repo>/pr-comment-state/*.json and returns one
@@ -467,7 +474,7 @@ var autoPRTmpl = template.Must(template.New("autopr").Funcs(template.FuncMap{"ic
 <td class="gw-num">{{if gt .QueueDepth 0}}<span class="gw-cnt gw-cnt-warn">{{.QueueDepth}}</span>{{else}}<span class="gw-faint">0</span>{{end}}</td>
 <td class="gw-num">{{if gt .DeadletterCount 0}}<span class="gw-cnt gw-cnt-block">{{.DeadletterCount}}</span>{{else}}<span class="gw-faint">0</span>{{end}}</td>
 <td class="gw-num">{{if gt .ActiveLoopCount 0}}{{.ActiveLoopCount}}{{else}}<span class="gw-faint">0</span>{{end}}</td>
-<td class="gw-num" title="Left the delivery queue without being deadlettered. The gateway cannot confirm a comment was posted: a rejection on a ref with no open PR skips the comment step and settles the same way.">{{.Last24hSettled}}{{if gt .Last24hAttempted 0}} / {{.Last24hAttempted}}{{end}}</td>
+<td class="gw-num" title="Left the delivery queue without being deadlettered. The gateway cannot confirm a comment was posted: a rejection on a ref with no open PR skips the comment step and settles the same way.">{{.Last24hSettled}}{{if gt .Last24hAttempted 0}} / {{.Last24hAttempted}}{{end}}{{if gt .Last24hDropped 0}} <span class="gw-faint" title="A comment held by the loop cooldown, then replaced by a later update before it was posted. Not a failure.">· {{.Last24hDropped}} dropped</span>{{end}}</td>
 <td class="gw-actions"><a class="gw-btn gw-btn-sm gw-btn-ghost" href="{{.EditURL}}">Edit</a>{{if and $.AllowEdits (or (gt .QueueDepth 0) (gt .DeadletterCount 0))}}<form hx-post="/auto-pr/retry" hx-headers='{"X-CSRF-Token":"{{$.CSRFToken}}"}' hx-confirm="Retry pending comment deliveries for {{.Name}}? Resets the retry backoff and re-queues any deadlettered comments so they deliver on the next poll."><input type="hidden" name="repo" value="{{.Name}}"><button type="submit" class="gw-btn gw-btn-sm" title="Reset the retry backoff and re-queue deadlettered comments">Retry now</button></form>{{end}}</td></tr>
 {{end}}</tbody></table></div>
 {{else if eq .ActiveTab "activity"}}

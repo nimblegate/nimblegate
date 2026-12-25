@@ -178,7 +178,7 @@ func TestCountRecentSettled_correlatesQueueState(t *testing.T) {
 		return string(b) + "\n"
 	}
 	now := time.Now().UTC()
-	body := rec("ev-settled", now) + rec("ev-queued", now) + rec("ev-dead", now) + rec("ev-old", now.Add(-48*time.Hour))
+	body := rec("ev-settled", now) + rec("ev-queued", now) + rec("ev-dead", now) + rec("ev-dropped", now) + rec("ev-old", now.Add(-48*time.Hour))
 	if err := os.WriteFile(auditPath, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -194,9 +194,15 @@ func TestCountRecentSettled_correlatesQueueState(t *testing.T) {
 	if err := notification.AppendOutcome(filepath.Join(dir, notification.OutcomesFile), "ev-settled", notification.OutcomeDelivered); err != nil {
 		t.Fatal(err)
 	}
-	settled, attempted := countRecentSettled(auditPath, now.Add(-24*time.Hour))
-	if attempted != 3 {
-		t.Errorf("attempted = %d, want 3 (the 48h-old record is outside the window)", attempted)
+	if err := notification.AppendOutcome(filepath.Join(dir, notification.OutcomesFile), "ev-dropped", notification.OutcomeDropped); err != nil {
+		t.Fatal(err)
+	}
+	settled, attempted, dropped := countRecentSettled(auditPath, now.Add(-24*time.Hour))
+	if attempted != 4 {
+		t.Errorf("attempted = %d, want 4 (the 48h-old record is outside the window)", attempted)
+	}
+	if dropped != 1 {
+		t.Errorf("dropped = %d, want 1", dropped)
 	}
 	if settled != 1 {
 		t.Errorf("settled = %d, want 1 (queued and deadlettered do not count)", settled)
