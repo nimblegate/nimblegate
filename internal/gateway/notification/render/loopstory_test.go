@@ -72,7 +72,7 @@ func TestResolvedComment_keepsTheLoopStory(t *testing.T) {
 	out := Comment(resolvedWith(false, 1))
 	for _, want := range []string{
 		"## ✅ All findings resolved",
-		"Resolved on push 6 after 5 rejected pushes. The attempt limit (5) was reached at push 5; that push's comment was held by the comment pause and never posted.",
+		"Resolved on push 6 after 5 rejected pushes. The attempt limit (5) was reached at push 5; the comment for push 5 was held by the comment pause and never posted.",
 		"<summary>▾ Rejected pushes (5)</summary>",
 		"1. 683bae2 · 2026-12-25 09:10 UTC · `commands/curl-pipe-shell`",
 		"5. 40ba318 · 2026-12-25 09:33 UTC · `commands/curl-pipe-shell` · comment held by the pause",
@@ -84,6 +84,9 @@ func TestResolvedComment_keepsTheLoopStory(t *testing.T) {
 	}
 	if strings.Contains(out, "attempt 4/5") {
 		t.Error("resolved footer still shows the attempt counter")
+	}
+	if out := Comment(resolvedWith(false, 2)); !strings.Contains(out, "Resolved on push 7 after 6 rejected pushes. The attempt limit (5) was reached at push 5; the comments for pushes 5-6 were held by the comment pause and never posted.") {
+		t.Errorf("two held pushes:\n%s", out)
 	}
 	if out := Comment(resolvedWith(true, 1)); !strings.Contains(out, "reached at push 5 and human review was requested.") {
 		t.Errorf("exhausted loop not said:\n%s", out)

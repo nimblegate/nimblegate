@@ -81,10 +81,15 @@ func writeResolvedStory(b *strings.Builder, n notification.Notification) {
 	fmt.Fprintf(b, "Resolved on push %d after %d rejected push%s.", rejected+1, rejected, plural(rejected, "es"))
 	if ls.MaxAttempts > 0 && rejected >= ls.MaxAttempts {
 		fmt.Fprintf(b, " The attempt limit (%d) was reached at push %d", ls.MaxAttempts, ls.MaxAttempts)
-		if ls.Exhausted {
+		switch held := len(ls.HeldPushes); {
+		case ls.Exhausted:
 			fmt.Fprint(b, " and human review was requested.")
-		} else {
-			fmt.Fprint(b, "; that push's comment was held by the comment pause and never posted.")
+		case held == 1:
+			fmt.Fprintf(b, "; the comment for push %d was held by the comment pause and never posted.", rejected)
+		case held > 1:
+			fmt.Fprintf(b, "; the comments for pushes %d-%d were held by the comment pause and never posted.", rejected-held+1, rejected)
+		default:
+			fmt.Fprint(b, ".")
 		}
 	}
 	fmt.Fprintln(b)
