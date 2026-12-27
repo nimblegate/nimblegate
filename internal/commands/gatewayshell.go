@@ -329,6 +329,10 @@ func chromeHealthIssues(policyRoot string) int {
 	if free, total, ok := freeSpaceNear(policyRoot); ok && spaceStatus(free, total) == "warn" {
 		n++
 	}
+	// A failed leftover-folder cleanup usually means a damaged filesystem.
+	if st, ok := getMaintenanceStatus(); ok && st.LastTmpOrphans.Err != nil {
+		n++
+	}
 	return n
 }
 

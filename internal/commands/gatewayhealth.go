@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"syscall"
 	"time"
 
@@ -408,6 +409,21 @@ func healthHandler(policyRoot, reposRoot, sshKeysPath string) http.HandlerFunc {
 // maintenanceHealthFromStatus converts the runner's Status snapshot into the
 // /health view model. Pure - tests pass a synthesized Status without spinning
 // up the loop.
+// tmpOrphansProblem words a failed leftover-scan-folder cleanup. A damaged
+// filesystem (ext4 reports a failed directory checksum as "bad message",
+// corruption as "structure needs cleaning") is named as such: no software
+// retry can remove those folders, only a filesystem check can.
+func tmpOrphansProblem(err error) string {
+	msg := err.Error()
+	low := strings.ToLower(msg)
+	for _, sig := range []string{"bad message", "structure needs cleaning", "input/output error"} {
+		if strings.Contains(low, sig) {
+			return "filesystem error under the scan staging folder (" + msg + "): the gateway's disk has damage that blocks cleanup; back up, then run e2fsck on that filesystem"
+		}
+	}
+	return "tmp orphans: " + msg
+}
+
 func maintenanceHealthFromStatus(st maintenance.Status, now time.Time) *maintenanceHealth {
 	mh := &maintenanceHealth{
 		SweepCount: st.SweepCount,
@@ -442,7 +458,7 @@ func maintenanceHealthFromStatus(st maintenance.Status, now time.Time) *maintena
 	// Task 3 - /tmp/afgw-* orphans
 	if !st.LastTmpOrphans.Took.IsZero() {
 		if st.LastTmpOrphans.Err != nil {
-			mh.TmpOrphansSummary = gwicons.HTML("warn") + template.HTML(" tmp orphans: "+template.HTMLEscapeString(st.LastTmpOrphans.Err.Error()))
+			mh.TmpOrphansSummary = gwicons.HTML("warn") + template.HTML(" "+template.HTMLEscapeString(tmpOrphansProblem(st.LastTmpOrphans.Err)))
 		} else if st.LastTmpOrphans.Removed > 0 {
 			mh.TmpOrphansSummary = template.HTML(fmt.Sprintf("tmp orphans: removed %d", st.LastTmpOrphans.Removed))
 		} else {
