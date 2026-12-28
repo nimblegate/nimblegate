@@ -248,6 +248,22 @@ func UpdateQueueRecord(path string, rec QueueRecord) error {
 // ⛔ - the resolution clears the PR state, so a late reject starts a fresh
 // attempt 1 and re-opens the loop. The just-appended resolution record is kept.
 // Each dropped record is noted in the outcomes file. Returns the number removed.
+// PendingRejectsForRef returns the queued non-resolution, non-overlap records
+// for ref: the rejects RemovePendingRejectsForRef would drop.
+func PendingRejectsForRef(path, ref string) ([]QueueRecord, error) {
+	records, err := ReadQueueRecords(path)
+	if err != nil {
+		return nil, err
+	}
+	var out []QueueRecord
+	for _, r := range records {
+		if r.Notification.Event != "push.resolved" && r.Notification.Event != "push.overlap" && recordTargetsRef(r, ref) {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
 func RemovePendingRejectsForRef(path, ref string) (int, error) {
 	unlock, err := LockFile(path)
 	if err != nil {

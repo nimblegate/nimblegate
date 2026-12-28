@@ -284,7 +284,7 @@ func (a *GitHubAdapter) do(ctx context.Context, method, endpoint string, body []
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return respBody, nil
 	}
-	return nil, classifyGitHubHTTP(resp.StatusCode, resp.Header)
+	return nil, classifyGitHubHTTP(resp.StatusCode, resp.Header, respBody)
 }
 
 // classifyGitHubHTTP maps a non-2xx status to the right sentinel,
@@ -292,14 +292,15 @@ func (a *GitHubAdapter) do(ctx context.Context, method, endpoint string, body []
 // X-RateLimit-Remaining: 0 is transient (the quota will reset and the
 // next retry will succeed), distinct from a 403 for missing scopes or
 // bad auth which is permanent.
-func classifyGitHubHTTP(status int, headers http.Header) error {
+func classifyGitHubHTTP(status int, headers http.Header, body []byte) error {
+	detail := errDetail(body, headers.Get("X-Accepted-GitHub-Permissions"))
 	if status >= 500 || status == http.StatusTooManyRequests {
-		return fmt.Errorf("%w: HTTP %d", ErrTransient, status)
+		return fmt.Errorf("%w: HTTP %d%s", ErrTransient, status, detail)
 	}
 	if status == http.StatusForbidden && headers.Get("X-RateLimit-Remaining") == "0" {
 		return fmt.Errorf("%w: HTTP %d (rate-limited)", ErrTransient, status)
 	}
-	return fmt.Errorf("%w: HTTP %d", ErrPermanent, status)
+	return fmt.Errorf("%w: HTTP %d%s", ErrPermanent, status, detail)
 }
 
 // decodeGitHubComment turns GitHub's issue-comment JSON into our Comment

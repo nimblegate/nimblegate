@@ -422,11 +422,13 @@ func enqueueOverlap(d PreReceiveDeps, refs []RefUpdate, overlaps []Overlap) {
 func buildResolutions(d PreReceiveDeps, refs []RefUpdate) ([]notification.QueueRecord, []int) {
 	var recs []notification.QueueRecord
 	var prNums []int
+	queuePath := filepath.Join(d.PolicyRoot, d.Policy.Repo, "pr-comment-queue.jsonl")
 	for _, r := range refs {
 		if r.IsDelete() || !isGatedRef(d.Policy, r.Name) {
 			continue
 		}
 		states, _ := notification.ListLoopsForRef(d.PolicyRoot, d.Policy.Repo, r.Name)
+		held, _ := notification.PendingRejectsForRef(queuePath, r.Name)
 		for _, st := range states {
 			notif := notification.Build(notification.BuildInput{
 				Repo:        d.Policy.Repo,
@@ -434,6 +436,7 @@ func buildResolutions(d PreReceiveDeps, refs []RefUpdate) ([]notification.QueueR
 				Resolved:    true,
 				Refs:        []notification.BuildRef{{Name: r.Name}},
 			}, d.GatewayVersion, d.InstanceID)
+			notif.LoopState = notification.ResolvedLoopState(st, held)
 			recs = append(recs, notification.QueueRecord{
 				ID:           notif.EventID,
 				Notification: notif,

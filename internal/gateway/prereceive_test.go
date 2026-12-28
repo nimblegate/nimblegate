@@ -458,3 +458,31 @@ func TestRunPreReceive_Overlap_WebhookEventOnlyWhenOptedIn(t *testing.T) {
 		}
 	}
 }
+
+// The live test of 2026-12-25: the cooldown held attempt 5, the fix push
+// dropped it, and the resolved comment said nothing about it. The resolution
+// now carries the loop's history plus the held push.
+func TestBuildResolutions_carriesLoopStoryAndHeldPushes(t *testing.T) {
+	policyRoot := t.TempDir()
+	repo, ref := "foo", "refs/heads/x"
+	if err := notification.WritePRState(policyRoot, repo, 6, notification.PRState{
+		SchemaVersion: "1.0", PRNumber: 6, Repo: repo, Ref: ref, LastEventID: "evt4",
+		Loop:           notification.LoopCounters{AttemptCount: 4, MaxAttempts: 5},
+		AttemptHistory: []notification.HistoryEntry{{N: 1, SHA: "a1"}, {N: 2, SHA: "a2"}, {N: 3, SHA: "a3"}, {N: 4, SHA: "a4"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	queuePath := filepath.Join(policyRoot, repo, "pr-comment-queue.jsonl")
+	_ = notification.AppendQueueRecord(queuePath, notification.QueueRecord{ID: "evt5", Notification: notification.Notification{
+		Event: "push.rejected", Push: notification.PushInfo{Refs: []notification.RefInfo{{Name: ref, NewSHA: "a5"}}}}})
+
+	d := PreReceiveDeps{PolicyRoot: policyRoot, Policy: Policy{Repo: repo, GateAllRefs: true}, NotificationConfig: &NotificationConfig{}}
+	recs, prs := buildResolutions(d, []RefUpdate{{Name: ref, OldRev: "a4", NewRev: "a6"}})
+	if len(recs) != 1 || len(prs) != 1 || prs[0] != 6 {
+		t.Fatalf("resolutions = %d (prs %v), want 1 for PR 6", len(recs), prs)
+	}
+	ls := recs[0].Notification.LoopState
+	if ls == nil || len(ls.PreviousAttempts) != 4 || len(ls.HeldPushes) != 1 || ls.HeldPushes[0].SHA != "a5" || ls.MaxAttempts != 5 {
+		t.Fatalf("loop state = %+v", ls)
+	}
+}

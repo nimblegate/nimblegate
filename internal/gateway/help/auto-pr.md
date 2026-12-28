@@ -11,7 +11,7 @@ PRs an agent is currently fixing, most attempts first. Each row shows:
 - **Pull request**: the repo and PR number.
 - **Attempt**: one step per attempt up to the limit (`max-attempts`, default 5), the current one highlighted, plus N/M.
 - **Talking to**: the bot the gateway is mentioning, e.g. `@cursor-bot`.
-- **State**: waiting for the agent's fix, or **exhausted, needs a person** once the limit is reached.
+- **State**: waiting for the agent's fix; **comments paused until HH:MMZ** while a cooldown holds comments (pushes are still gated); or **exhausted, needs a person** once the limit is reached.
 - **View PR**: opens the gateway's comment on the upstream PR.
 - **Reset** (with `--allow-edits`): deletes the per-PR state, so the next push starts at attempt 1. Use it when a loop is wedged; exhausted loops can be reset too.
 
@@ -24,7 +24,7 @@ One row per registered repo:
 - **Status**: `enabled` or `off` (`[notification] enabled` in `gateway.toml`).
 - **Webhook**: the configured receiver's host only; the secret is never shown.
 - **Queue / Deadletter / Loops**: current counts; non-zero ones are highlighted.
-- **24h settled**: comments that left the delivery queue without being deadlettered, over all attempts, in the last 24 hours. Settled is not the same as commented: a rejection on a branch with **no open PR** skips the comment by design and fires only the webhook, and settles the same way. To confirm a comment reached a PR, open the PR.
+- **24h settled**: comments that left the delivery queue without being deadlettered, over all attempts, in the last 24 hours. Settled is not the same as commented: a rejection on a branch with **no open PR** skips the comment by design and fires only the webhook, and settles the same way. To confirm a comment reached a PR, open the PR. **· N dropped** counts comments a cooldown held and a later update then replaced; that is the loop working, not a delivery failure.
 - **Edit**: opens the Setup tab for that repo.
 - **Retry now** (with `--allow-edits`, when Queue or Deadletter is non-zero): resets the retry backoff and re-queues deadlettered comments, so they deliver on the next poll. Use it after fixing a wrong or expired upstream token instead of waiting out the backoff.
 
@@ -74,7 +74,7 @@ PR comment section:
 
 - **Max attempts**: global ceiling per PR (default 5).
 - **Cooldown threshold count / window**: N attempts inside the window triggers cooldown.
-- **Cooldown duration**: how long the rail stays quiet after cooldown trips.
+- **Cooldown duration**: how long the rail stays quiet after cooldown trips. The sticky PR comment is edited once to say comments are paused, why, and until when, so the PR does not look stalled.
 
 **Delivery**: webhook/comment retry shape for this repo's records:
 

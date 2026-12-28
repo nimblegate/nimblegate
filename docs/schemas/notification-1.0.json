@@ -130,12 +130,28 @@
             "properties": {
               "sha": { "type": "string" },
               "timestamp": { "type": "string", "format": "date-time" },
-              "bot": { "type": "string" }
+              "bot": { "type": "string" },
+              "frames": { "type": "array", "items": { "type": "string" }, "description": "Frame IDs of the attempt's blocking findings." }
+            }
+          }
+        },
+        "paused_until": { "type": "string", "format": "date-time", "description": "Set while the loop cooldown holds PR comments back; the push is still gated." },
+        "held_pushes": {
+          "type": "array",
+          "description": "push.resolved only: rejected pushes whose comment the cooldown held and the resolving push dropped.",
+          "items": {
+            "type": "object",
+            "required": ["sha", "timestamp"],
+            "properties": {
+              "sha": { "type": "string" },
+              "timestamp": { "type": "string", "format": "date-time" },
+              "frames": { "type": "array", "items": { "type": "string" } }
             }
           }
         }
       }
     },
+    "updated_at": { "type": "string", "format": "date-time", "description": "When this rendering was delivered; the PR comment is edited in place." },
     "next_steps": {
       "type": "object",
       "properties": {

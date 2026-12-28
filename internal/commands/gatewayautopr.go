@@ -29,6 +29,7 @@ import (
 // Each row's Edit button deep-links to /policy?repo=X (where the actual
 // edit form lives - keeps the data source single).
 type autoPRData struct {
+	Now            time.Time
 	Repos          []autoPRRepo
 	ActiveLoops    []autoPRLoop
 	RecentActivity []autoPREvent
@@ -49,6 +50,7 @@ type autoPRRepo struct {
 	LastErrorHint     string // actionable one-liner derived from LastError
 	Last24hSettled    int
 	Last24hAttempted  int // for the success-rate denominator
+	Last24hDropped    int // held by the loop cooldown, then replaced by a later update
 	ActiveLoopCount   int
 	EditURL           string
 }
@@ -62,6 +64,7 @@ type autoPRLoop struct {
 	StickyURL    string
 	Exhausted    bool
 	ResetURL     string
+	PausedUntil  time.Time // loop cooldown: comments held until then
 }
 
 type autoPREvent struct {
@@ -76,7 +79,7 @@ type autoPREvent struct {
 }
 
 func collectAutoPR(policyRoot string, now time.Time) autoPRData {
-	d := autoPRData{}
+	d := autoPRData{Now: now}
 
 	cutoff := now.Add(-24 * time.Hour)
 
@@ -130,7 +133,7 @@ func collectAutoPR(policyRoot string, now time.Time) autoPRData {
 
 		// 24h delivery stats from audit log.
 		auditPath := filepath.Join(policyRoot, repoName, "audit.log")
-		row.Last24hSettled, row.Last24hAttempted = countRecentSettled(auditPath, cutoff)
+		row.Last24hSettled, row.Last24hAttempted, row.Last24hDropped = countRecentSettled(auditPath, cutoff)
 
 		// Active loops (count + list).
 		stateDir := filepath.Join(policyRoot, repoName, "pr-comment-state")
@@ -174,11 +177,11 @@ func deliveryErrorHint(lastError string) string {
 		return ""
 	}
 	switch {
-	case strings.Contains(lastError, "403"):
+	case strings.Contains(lastError, "HTTP 403"):
 		return "The upstream token can't read or post PR comments (HTTP 403). GitHub: a classic token with the repo scope, or fine-grained with Contents: Read and write + Pull requests: Read + Issues: Read and write (PR comments use the Issues API). Gitea: write:repository + write:issue (write:issue also grants reading comments). Fix the token, then click Retry now."
-	case strings.Contains(lastError, "404"):
+	case strings.Contains(lastError, "HTTP 404"):
 		return "Upstream returned 404 - repo or PR not found. Check the upstream URL and that an open PR exists for the branch, then Retry now."
-	case strings.Contains(lastError, "401"):
+	case strings.Contains(lastError, "HTTP 401"):
 		return "Upstream rejected the credential (HTTP 401). The token is wrong or expired - rotate it on the repo, then Retry now."
 	default:
 		return "Delivery to the upstream failed. Check the upstream URL + token, then click Retry now."
@@ -204,7 +207,9 @@ func displayHost(rawURL string) string {
 }
 
 // countRecentSettled scans audit.log and returns (settled, attempted) counts
-// for notification-rail records within the cutoff window.
+// for notification-rail records within the cutoff window, plus how many of the
+// unsettled ones were dropped on purpose (a held comment superseded by a later
+// update), so the column does not read as a delivery failure.
 //
 // Settled, not delivered: the audit log is append-only and nothing writes an
 // outcome back into a record, so these fields are only ever populated by
@@ -213,10 +218,10 @@ func displayHost(rawURL string) string {
 // still queued or was deadlettered; anything else has left the queue, which
 // covers both a comment posted and a rejection on a ref with no open PR, where
 // the comment step is skipped by design. The column says what that supports.
-func countRecentSettled(auditPath string, cutoff time.Time) (settled, attempted int) {
+func countRecentSettled(auditPath string, cutoff time.Time) (settled, attempted, dropped int) {
 	f, err := os.Open(auditPath)
 	if err != nil {
-		return 0, 0
+		return 0, 0, 0
 	}
 	defer f.Close()
 	var records []gateway.AuditRecord
@@ -237,11 +242,15 @@ func countRecentSettled(auditPath string, cutoff time.Time) (settled, attempted 
 		if rec.Notification.Deadlettered {
 			continue
 		}
+		if rec.Notification.Dropped {
+			dropped++
+			continue
+		}
 		if rec.Notification.InlineSucceeded || !rec.Notification.DeliveredAt.IsZero() {
 			settled++
 		}
 	}
-	return settled, attempted
+	return settled, attempted, dropped
 }
 
 // readActiveLoops walks <repo>/pr-comment-state/*.json and returns one
@@ -274,6 +283,7 @@ func readActiveLoops(stateDir, repoName string) []autoPRLoop {
 			CurrentBot:   s.Mention.CurrentBot,
 			StickyURL:    s.StickyComment.URL,
 			Exhausted:    s.Loop.Exhausted,
+			PausedUntil:  s.Loop.CooldownUntil,
 			ResetURL:     fmt.Sprintf("/feed/reset-loop?repo=%s&pr=%d", repoName, s.PRNumber),
 		})
 	}
@@ -410,6 +420,8 @@ func buildAutoPRView(d autoPRData) autoPRView {
 		if l.Exhausted {
 			v.Exhausted++
 			lv.State = "exhausted, needs a person"
+		} else if v.Now.Before(l.PausedUntil) {
+			lv.State = "comments paused until " + l.PausedUntil.UTC().Format("15:04") + "Z (too many rejects in a row); pushes still gated"
 		}
 		max := l.MaxAttempts
 		if max < l.AttemptCount {
@@ -462,7 +474,7 @@ var autoPRTmpl = template.Must(template.New("autopr").Funcs(template.FuncMap{"ic
 <td class="gw-num">{{if gt .QueueDepth 0}}<span class="gw-cnt gw-cnt-warn">{{.QueueDepth}}</span>{{else}}<span class="gw-faint">0</span>{{end}}</td>
 <td class="gw-num">{{if gt .DeadletterCount 0}}<span class="gw-cnt gw-cnt-block">{{.DeadletterCount}}</span>{{else}}<span class="gw-faint">0</span>{{end}}</td>
 <td class="gw-num">{{if gt .ActiveLoopCount 0}}{{.ActiveLoopCount}}{{else}}<span class="gw-faint">0</span>{{end}}</td>
-<td class="gw-num" title="Left the delivery queue without being deadlettered. The gateway cannot confirm a comment was posted: a rejection on a ref with no open PR skips the comment step and settles the same way.">{{.Last24hSettled}}{{if gt .Last24hAttempted 0}} / {{.Last24hAttempted}}{{end}}</td>
+<td class="gw-num" title="Left the delivery queue without being deadlettered. The gateway cannot confirm a comment was posted: a rejection on a ref with no open PR skips the comment step and settles the same way.">{{.Last24hSettled}}{{if gt .Last24hAttempted 0}} / {{.Last24hAttempted}}{{end}}{{if gt .Last24hDropped 0}} <span class="gw-faint" title="A comment held by the loop cooldown, then replaced by a later update before it was posted. Not a failure.">· {{.Last24hDropped}} dropped</span>{{end}}</td>
 <td class="gw-actions"><a class="gw-btn gw-btn-sm gw-btn-ghost" href="{{.EditURL}}">Edit</a>{{if and $.AllowEdits (or (gt .QueueDepth 0) (gt .DeadletterCount 0))}}<form hx-post="/auto-pr/retry" hx-headers='{"X-CSRF-Token":"{{$.CSRFToken}}"}' hx-confirm="Retry pending comment deliveries for {{.Name}}? Resets the retry backoff and re-queues any deadlettered comments so they deliver on the next poll."><input type="hidden" name="repo" value="{{.Name}}"><button type="submit" class="gw-btn gw-btn-sm" title="Reset the retry backoff and re-queue deadlettered comments">Retry now</button></form>{{end}}</td></tr>
 {{end}}</tbody></table></div>
 {{else if eq .ActiveTab "activity"}}

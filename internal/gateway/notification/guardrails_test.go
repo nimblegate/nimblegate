@@ -66,7 +66,14 @@ func TestDeliverOne_CooldownHoldsDelivery(t *testing.T) {
 	root := t.TempDir()
 	_, o := buildOrchestrator(stub, "upstream.test", root)
 	rendered := 0
-	o.Render = func(n Notification) string { rendered++; return "BODY" }
+	var paused []Notification
+	o.Render = func(n Notification) string {
+		rendered++
+		if n.LoopState != nil && n.LoopState.PausedUntil != nil {
+			paused = append(paused, n)
+		}
+		return "BODY"
+	}
 	start := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
 	now := start
 	o.Now = func() time.Time { return now }
@@ -95,18 +102,31 @@ func TestDeliverOne_CooldownHoldsDelivery(t *testing.T) {
 	if !errors.As(err, &cd) || !cd.Until.Equal(wantUntil) {
 		t.Fatalf("4th reject during cooldown: err = %v, want CooldownError until %v", err, wantUntil)
 	}
-	if rendered != 3 || got.body != nil {
-		t.Errorf("held record was delivered: rendered=%d webhook=%q", rendered, got.body)
+	// The held record is not delivered (no webhook, loop not advanced), but
+	// the sticky comment is edited once to say comments are paused.
+	if rendered != 4 || got.body != nil || len(paused) != 1 {
+		t.Errorf("held record: rendered=%d webhook=%q pause edits=%d, want 4, none, 1", rendered, got.body, len(paused))
 	}
-	if s2, _ := ReadPRState(root, "gw-test", 7); s2.Loop.AttemptCount != 3 {
-		t.Errorf("held record advanced the loop: AttemptCount = %d, want 3", s2.Loop.AttemptCount)
+	if len(paused) == 1 {
+		p := paused[0]
+		if !p.LoopState.PausedUntil.Equal(wantUntil) || p.LoopState.PauseRule != "3 rejected pushes within 5 min" || p.LoopState.PRAttemptCount != 3 || p.UpdatedAt == nil {
+			t.Errorf("pause notice = %+v updated %v", p.LoopState, p.UpdatedAt)
+		}
+	}
+	if s2, _ := ReadPRState(root, "gw-test", 7); s2.Loop.AttemptCount != 3 || !s2.Loop.PauseNoticeFor.Equal(wantUntil) {
+		t.Errorf("held record: AttemptCount = %d, PauseNoticeFor = %v; want 3, %v", s2.Loop.AttemptCount, s2.Loop.PauseNoticeFor, wantUntil)
+	}
+	// A second held push in the same pause does not edit again.
+	now = start.Add(4 * time.Minute)
+	if err := deliver("e"); !errors.As(err, &cd) || rendered != 4 {
+		t.Errorf("second held push: err = %v, rendered = %d; want CooldownError and no new edit", err, rendered)
 	}
 
 	now = wantUntil.Add(time.Second)
 	if err := deliver("d"); err != nil {
 		t.Fatalf("after cooldown: %v", err)
 	}
-	if rendered != 4 || got.body == nil {
+	if rendered != 5 || got.body == nil {
 		t.Errorf("record not delivered after cooldown: rendered=%d", rendered)
 	}
 	if s3, _ := ReadPRState(root, "gw-test", 7); !s3.Loop.CooldownUntil.IsZero() || s3.Loop.AttemptCount != 4 {

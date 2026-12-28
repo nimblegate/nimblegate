@@ -32,6 +32,9 @@ type Notification struct {
 	LoopState     *LoopState    `json:"loop_state,omitempty"`
 	NextSteps     *NextSteps    `json:"next_steps,omitempty"`
 	Overlaps      []OverlapInfo `json:"overlaps,omitempty"` // "push.overlap" only
+	// UpdatedAt is when this rendering was delivered; the sticky comment is
+	// edited in place, so readers need it to see the comment changed.
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
 }
 
 // OverlapInfo names another open branch that changes some of the same files as
@@ -123,12 +126,21 @@ type LoopState struct {
 	SameFindingAsPrevious bool            `json:"same_finding_as_previous,omitempty"`
 	Exhausted             bool            `json:"exhausted,omitempty"`
 	PreviousAttempts      []AttemptRecord `json:"previous_attempts,omitempty"`
+	// PausedUntil is set while the loop cooldown holds comments back; the
+	// push is still gated, its comment waits until then.
+	PausedUntil *time.Time `json:"paused_until,omitempty"`
+	// HeldPushes are rejected pushes whose comment the cooldown held and a
+	// resolving push then dropped (push.resolved only).
+	HeldPushes []AttemptRecord `json:"held_pushes,omitempty"`
+	// PauseRule is the cooldown trigger in words, for the comment only.
+	PauseRule string `json:"-"`
 }
 
 type AttemptRecord struct {
 	SHA       string    `json:"sha"`
 	Timestamp time.Time `json:"timestamp"`
 	Bot       string    `json:"bot,omitempty"`
+	Frames    []string  `json:"frames,omitempty"`
 }
 
 type NextSteps struct {

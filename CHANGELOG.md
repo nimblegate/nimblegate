@@ -5,6 +5,27 @@ All notable changes to nimblegate will be documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.1] - 2026-12-28
+
+### Changed
+
+- Auto-PR: during a loop cooldown the sticky PR comment is edited once to say
+  comments are paused, which rule tripped and until when, instead of going
+  silent. The Auto-PR Loops tab shows "comments paused until" for the loop.
+- Auto-PR: the resolved comment keeps the loop's history: every commented
+  attempt with the frames it hit, and the pushes whose comments a cooldown
+  held. Comment tables escape their cells, and the comment shows when it was
+  last updated.
+- Auto-PR Repos tab: comments a cooldown held and a later update replaced are
+  counted as "dropped" next to 24h settled, not as failures.
+- Upstream errors keep the host's own message, and on GitHub the permissions
+  the call needed, for example `HTTP 403: Resource not accessible by personal
+  access token (needs: issues=write; pull_requests=write)`.
+- Notification payload: `updated_at`, and loop state carries `paused_until`
+  and `held_pushes`; attempts carry their frames
+  (`docs/schemas/notification-1.0.json`; all optional, existing receivers
+  are unaffected).
+
 ## [0.9.0] - 2026-12-28
 
 A new dashboard. Every page is rebuilt on one set of components and one

@@ -287,18 +287,19 @@ func (a *GiteaAdapter) do(ctx context.Context, method, endpoint string, body []b
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return respBody, nil
 	}
-	return nil, classifyHTTP(resp.StatusCode)
+	return nil, classifyHTTP(resp.StatusCode, respBody)
 }
 
 // classifyHTTP maps a non-2xx status code to the right sentinel.
 // 5xx + 429 are transient (retry with backoff); 4xx are permanent
 // (deadletter). The status code is included so the caller can match it
 // via isStatus when a method needs to special-case (e.g. 404).
-func classifyHTTP(status int) error {
+func classifyHTTP(status int, body []byte) error {
+	detail := errDetail(body, "")
 	if status >= 500 || status == http.StatusTooManyRequests {
-		return fmt.Errorf("%w: HTTP %d", ErrTransient, status)
+		return fmt.Errorf("%w: HTTP %d%s", ErrTransient, status, detail)
 	}
-	return fmt.Errorf("%w: HTTP %d", ErrPermanent, status)
+	return fmt.Errorf("%w: HTTP %d%s", ErrPermanent, status, detail)
 }
 
 // isStatus reports whether err carries an "HTTP <code>" classification
@@ -308,7 +309,8 @@ func isStatus(err error, status int) bool {
 	if err == nil {
 		return false
 	}
-	return strings.Contains(err.Error(), fmt.Sprintf("HTTP %d", status))
+	s, code := err.Error(), fmt.Sprintf(": HTTP %d", status)
+	return strings.Contains(s, ErrPermanent.Error()+code) || strings.Contains(s, ErrTransient.Error()+code)
 }
 
 // decodeComment turns Gitea's issue-comment JSON into our Comment type.

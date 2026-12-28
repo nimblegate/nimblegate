@@ -105,6 +105,8 @@ func (o *Orchestrator) deliverComment(ctx context.Context, rec *QueueRecord) err
 				return err
 			}
 			if sticky != nil {
+				now := o.now()
+				rec.Notification.UpdatedAt = &now
 				if err := adapter.UpdateComment(ctx, sticky, o.Render(rec.Notification)); err != nil {
 					return fmt.Errorf("update resolved comment: %w", err)
 				}
@@ -121,6 +123,7 @@ func (o *Orchestrator) deliverComment(ctx context.Context, rec *QueueRecord) err
 			prev, _ = ReadPRState(o.PolicyRoot, repoName, pr.Number)
 			retry = prev != nil && prev.LastEventID == rec.ID
 			if prev != nil && !retry && now.Before(prev.Loop.CooldownUntil) {
+				o.notePause(ctx, adapter, pr, *rec, *prev, now)
 				return &CooldownError{Until: prev.Loop.CooldownUntil}
 			}
 		}
@@ -187,6 +190,7 @@ func (o *Orchestrator) deliverComment(ctx context.Context, rec *QueueRecord) err
 		}
 
 		// 4. Render markdown body
+		rec.Notification.UpdatedAt = &now
 		body := o.Render(rec.Notification)
 
 		// 5. Upsert (update if sticky found, create otherwise)
@@ -329,9 +333,67 @@ func priorAttempts(h []HistoryEntry) []AttemptRecord {
 	}
 	out := make([]AttemptRecord, 0, len(h)-1)
 	for _, e := range h[:len(h)-1] {
-		out = append(out, AttemptRecord{SHA: e.SHA, Timestamp: e.Timestamp, Bot: e.Bot})
+		out = append(out, AttemptRecord{SHA: e.SHA, Timestamp: e.Timestamp, Bot: e.Bot, Frames: e.Frames})
 	}
 	return out
+}
+
+// notePause edits the sticky comment once per cooldown to say comments are
+// paused: without it the held push gets no reply and the PR looks stalled.
+// The held push's findings are shown; the loop does not advance until the
+// record is delivered. Best-effort: if the edit fails, the comment catches
+// up when the pause ends.
+func (o *Orchestrator) notePause(ctx context.Context, adapter upstream.Upstream, pr *upstream.PullRequest, rec QueueRecord, prev PRState, now time.Time) {
+	until := prev.Loop.CooldownUntil
+	if prev.Loop.PauseNoticeFor.Equal(until) || prev.StickyComment.ID == "" {
+		return
+	}
+	n := rec.Notification
+	n.Push.PR = &PRInfo{Number: pr.Number, URL: pr.URL}
+	applyLoopState(&n, prev, upstream.PRPeople{})
+	n.LoopState.PausedUntil = &until
+	n.LoopState.PauseRule = pauseRule(rec.Cooldown)
+	n.UpdatedAt = &now
+	sticky, err := findSticky(ctx, adapter, pr, prev.StickyComment.ID)
+	if err != nil || sticky == nil {
+		return
+	}
+	if err := adapter.UpdateComment(ctx, sticky, o.Render(n)); err != nil {
+		return
+	}
+	prev.Loop.PauseNoticeFor = until
+	_ = WritePRState(o.PolicyRoot, rec.Notification.Repo.Name, pr.Number, prev)
+}
+
+func pauseRule(c CooldownConfig) string {
+	if c.ThresholdCount <= 0 || c.ThresholdWindow <= 0 {
+		return ""
+	}
+	w := c.ThresholdWindow.String()
+	switch {
+	case c.ThresholdWindow%time.Hour == 0:
+		w = fmt.Sprintf("%dh", int(c.ThresholdWindow/time.Hour))
+	case c.ThresholdWindow%time.Minute == 0:
+		w = fmt.Sprintf("%d min", int(c.ThresholdWindow/time.Minute))
+	}
+	return fmt.Sprintf("%d rejected pushes within %s", c.ThresholdCount, w)
+}
+
+// ResolvedLoopState summarises a closing loop for the resolved comment: every
+// commented attempt plus the rejected pushes whose comment a cooldown held
+// (held), so the PR keeps the loop's story after the sticky turns green.
+func ResolvedLoopState(st PRState, held []QueueRecord) *LoopState {
+	ls := &LoopState{PRAttemptCount: st.Loop.AttemptCount, MaxAttempts: st.Loop.MaxAttempts, Exhausted: st.Loop.Exhausted}
+	for _, e := range st.AttemptHistory {
+		ls.PreviousAttempts = append(ls.PreviousAttempts, AttemptRecord{SHA: e.SHA, Timestamp: e.Timestamp, Bot: e.Bot, Frames: e.Frames})
+	}
+	for _, r := range held {
+		if r.ID == st.LastEventID || r.Notification.Event != "push.rejected" {
+			continue
+		}
+		ls.HeldPushes = append(ls.HeldPushes, AttemptRecord{SHA: firstNewSHA(r.Notification.Push.Refs), Timestamp: r.Notification.Push.Timestamp, Frames: collectFrames(r.Notification.Decision.Findings)})
+	}
+	return ls
 }
 
 // firstNewSHA returns the new SHA of the first ref update, for loop history.
