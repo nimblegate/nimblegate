@@ -116,6 +116,10 @@ func feedNotif(n *gateway.NotificationStatusView) ovPill {
 		return ovPill{"PR comment", "gw-pill-info gw-pill-plain"}
 	case "deadlettered":
 		return ovPill{"PR comment failed", "gw-pill-block"}
+	case "dropped":
+		return ovPill{"PR comment dropped", "gw-pill-plain"}
+	case "unknown":
+		return ovPill{"PR comment unknown", "gw-pill-plain"}
 	}
 	return ovPill{"PR comment queued", "gw-pill-plain"}
 }
