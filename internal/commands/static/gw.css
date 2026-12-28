@@ -1111,3 +1111,13 @@ a.gw-tile:hover{border-color:var(--gw-line-strong);text-decoration:none}
 .gw-recent-d .gw-pill{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gw-grid-2.gw-ov-split{grid-template-columns:1fr 1fr}
 @media(max-width:1200px){.gw-grid-2.gw-ov-split{grid-template-columns:1fr}}
+
+/* Narrow screens: nothing may widen the page (a wider page makes phones zoom
+   the whole dashboard out). Panels and grid columns shrink, a table scrolls
+   inside its panel, header rows wrap. The Repos row menu is absolutely
+   positioned, so its panel keeps overflow visible. */
+.gw-panel,.gw-grid-2>*{min-width:0}
+.gw-panel:has(>table.gw-table):not(:has(.gw-dropdown)),details.gw-tableview{overflow-x:auto}
+.gw-ov-head,.gw-panel-head{flex-wrap:wrap}
+.gw-seg{max-width:100%;overflow-x:auto}
+@media(max-width:760px){.gw-setgrid{grid-template-columns:minmax(0,1fr)}.gw-setgrid .gw-input{width:100%;max-width:100%}}
