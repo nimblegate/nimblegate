@@ -1312,3 +1312,64 @@ func TestPolicyPage_timeEstimatesEditor(t *testing.T) {
 		t.Error("editor must not render without --allow-edits")
 	}
 }
+
+// The Policy frames table offers a severity selector on an editable dashboard,
+// shows the repo's override (not the frame's own severity), and a read-only
+// dashboard gets pills only.
+func TestPolicyFramesTable_severitySelector(t *testing.T) {
+	root := t.TempDir()
+	on, off := "security/no-private-keys-in-repo", "git/no-bypass-pre-commit"
+	if err := (gateway.FramePolicy{Enabled: []string{on}, Severity: map[string]string{on: "WARN"}}).Save(root, "demo"); err != nil {
+		t.Fatal(err)
+	}
+	_ = (gateway.FilePolicyStore{Root: root}).Save(gateway.Policy{Repo: "demo", UpstreamURL: "u", Enabled: true})
+	vm := buildPolicyView(root, "demo", []string{on})
+	var got, gotOff policyFrameRef
+	for _, c := range vm.Categories {
+		walkPolicyFrames(c, func(f policyFrameRef) {
+			if f.ID == on {
+				got = f
+			}
+			if f.ID == off {
+				gotOff = f
+			}
+		})
+	}
+	if got.Severity != "WARN" || got.Default != "BLOCK" {
+		t.Fatalf("override not shown: %+v", got)
+	}
+	cell := frameSeverityCell(vm, got)
+	if !strings.Contains(cell, `hx-post="/policy/severity"`) || !strings.Contains(cell, `<option value="WARN" selected>`) || !strings.Contains(cell, "gw-ft-sev-ov") || strings.Contains(cell, " disabled") {
+		t.Errorf("enabled frame cell: %s", cell)
+	}
+	if c := frameSeverityCell(vm, gotOff); !strings.Contains(c, " disabled") {
+		t.Errorf("off frame selector should be disabled: %s", c)
+	}
+	vm.ReadOnly = true
+	if c := frameSeverityCell(vm, got); strings.Contains(c, "<select") || !strings.Contains(c, ">WARN</span>") || !strings.Contains(c, "override") {
+		t.Errorf("read-only cell: %s", c)
+	}
+	// An unknown frame ID cannot gain an override, even under an enabled pattern.
+	_ = (gateway.FramePolicy{Enabled: []string{"security/*"}}).Save(root, "demo")
+	h := policyHandlers{policyRoot: root, token: "tok"}
+	rec := httptest.NewRecorder()
+	h.severity(rec, postReq("/policy/severity", url.Values{"repo": {"demo"}, "frame": {"security/not-a-frame"}, "severity": {"WARN"}}, "tok", "same-origin"))
+	if rec.Code != 400 {
+		t.Errorf("unknown frame under a pattern: want 400, got %d", rec.Code)
+	}
+}
+
+func walkPolicyFrames(c policyCategory, fn func(policyFrameRef)) {
+	var sub func(s policySubcategory)
+	sub = func(s policySubcategory) {
+		for _, f := range s.Frames {
+			fn(f)
+		}
+		for _, ch := range s.Children {
+			sub(ch)
+		}
+	}
+	for _, s := range c.Subcategories {
+		sub(s)
+	}
+}

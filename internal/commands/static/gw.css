@@ -1121,3 +1121,12 @@ a.gw-tile:hover{border-color:var(--gw-line-strong);text-decoration:none}
 .gw-ov-head,.gw-panel-head{flex-wrap:wrap}
 .gw-seg{max-width:100%;overflow-x:auto}
 @media(max-width:760px){.gw-setgrid{grid-template-columns:minmax(0,1fr)}.gw-setgrid .gw-input{width:100%;max-width:100%}}
+
+/* Policy frames table: per-repo severity selector, coloured like the pills. */
+.gw-content select.gw-ft-sev{width:auto;padding:2px 22px 2px 8px;font-size:var(--gw-fs-xs);font-weight:600;letter-spacing:.02em}
+.gw-content select.gw-ft-sev-block{color:var(--gw-block-text);border-color:var(--gw-block-line)}
+.gw-content select.gw-ft-sev-warn{color:var(--gw-warn-text);border-color:var(--gw-warn-line)}
+.gw-content select.gw-ft-sev-info{color:var(--gw-info-text);border-color:var(--gw-info-line)}
+.gw-content select.gw-ft-sev-ov{border-style:dashed}
+.gw-content select.gw-ft-sev:disabled{opacity:.45}
+.gw-ft-ov{margin-left:6px;font-size:var(--gw-fs-xs);color:var(--gw-text-muted)}

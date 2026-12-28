@@ -85,7 +85,8 @@ type policySubcategory struct {
 type policyFrameRef struct {
 	ID       string // e.g. "security/no-hardcoded-credentials"
 	Enabled  bool
-	Severity string
+	Severity string // effective severity: the repo's override if set, else the frame's own
+	Default  string // the frame's own severity when the repo overrides it, else ""
 	Tier     int
 	Summary  string // first line of the frame's body: what it catches
 }
@@ -190,6 +191,10 @@ func buildPolicyView(policyRoot, repo string, enabled []string) policyVM {
 	domainBuckets := map[string][]policyFrameRef{}    // domain sub-bucket (security/html/...) → frames
 	displayBySub := map[string]string{}               // sub-bucket id → display label (for relabels like web→HTML)
 
+	var overrides map[string]string
+	if fp, err := gateway.LoadFramePolicy(policyRoot, repo); err == nil {
+		overrides = fp.Severity
+	}
 	for _, f := range allFrames {
 		ref := policyFrameRef{
 			ID:       f.ID(),
@@ -197,6 +202,9 @@ func buildPolicyView(policyRoot, repo string, enabled []string) policyVM {
 			Severity: string(f.Frontmatter.Severity),
 			Tier:     f.Frontmatter.EffectiveTier(),
 			Summary:  firstLineOfBody(f.Body),
+		}
+		if ov := overrides[f.ID()]; validSeverity(ov) && ov != ref.Severity {
+			ref.Default, ref.Severity = ref.Severity, ov
 		}
 		cl := classifyFrameAxis(f)
 		switch cl.Axis {
@@ -956,10 +964,9 @@ func renderFramesTable(w io.Writer, vm policyVM) {
 		if n := vm.Hits[fr.ID]; n > 0 {
 			hits = strconv.Itoa(n)
 		}
-		sevCls := map[string]string{"BLOCK": "gw-pill-block", "ERROR": "gw-pill-block", "WARN": "gw-pill-warn", "INFO": "gw-pill-info"}[fr.Severity]
 		fmt.Fprintf(w, `
-<tr class="gw-ft-row" data-on="%s"%s><td class="gw-ft-tog"><input type="checkbox" class="gw-toggle" name="enabled"%s%s hx-post="/policy/frames/toggle" hx-swap="none" hx-vals='{"id":%q,"repo":%q}' aria-label="enable %s"></td><td><code>%s</code></td><td class="gw-ft-desc">%s</td><td><span class="gw-pill gw-pill-plain %s">%s</span></td><td class="gw-num">%s</td></tr>`,
-			on, id, checked, dis, fr.ID, vm.Repo, htmlEsc(fr.ID), htmlEsc(fr.ID), htmlEsc(fr.Summary), sevCls, htmlEsc(fr.Severity), hits)
+<tr class="gw-ft-row" data-on="%s"%s><td class="gw-ft-tog"><input type="checkbox" class="gw-toggle" name="enabled"%s%s hx-post="/policy/frames/toggle" hx-swap="none" hx-vals='{"id":%q,"repo":%q}' aria-label="enable %s"></td><td><code>%s</code></td><td class="gw-ft-desc">%s</td><td>%s</td><td class="gw-num">%s</td></tr>`,
+			on, id, checked, dis, fr.ID, vm.Repo, htmlEsc(fr.ID), htmlEsc(fr.ID), htmlEsc(fr.Summary), frameSeverityCell(vm, fr), hits)
 	}
 	fmt.Fprint(w, `
 <div class="gw-sec-head"><h2>Frames</h2><span class="gw-spacer"></span><input type="search" class="gw-input gw-ft-q" id="policy-frame-search" placeholder="Filter frames" aria-label="filter frames"><label class="gw-check"><input type="checkbox" id="policy-frame-on"> enabled only</label></div>
@@ -1110,6 +1117,44 @@ func renderPolicyHTTP(w http.ResponseWriter, vm policyVM, opts policyPageOpts) {
 	renderGwShell(w, gwLayout{Title: "policy - " + vm.Repo, CSRFToken: opts.CSRFToken, Chrome: opts.Chrome, Content: template.HTML(buf.String()), V2: true})
 }
 
+// frameSeverityCell is the frames table's severity: a selector on an editable
+// dashboard (disabled while the frame is off, since the override is kept only
+// for enabled frames), a pill otherwise. A repo override is marked and its
+// title names the frame's own severity.
+func frameSeverityCell(vm policyVM, fr policyFrameRef) string {
+	title := ""
+	if fr.Default != "" {
+		title = ` title="overridden for this repo; the frame's own severity is ` + htmlEsc(fr.Default) + `"`
+	}
+	if vm.ReadOnly || !validSeverity(fr.Severity) {
+		sevCls := map[string]string{"BLOCK": "gw-pill-block", "ERROR": "gw-pill-block", "WARN": "gw-pill-warn", "INFO": "gw-pill-info"}[fr.Severity]
+		mark := ""
+		if fr.Default != "" {
+			mark = `<span class="gw-ft-ov"` + title + `>override</span>`
+		}
+		return `<span class="gw-pill gw-pill-plain ` + sevCls + `"` + title + `>` + htmlEsc(fr.Severity) + `</span>` + mark
+	}
+	dis, cls := "", "gw-input gw-ft-sev gw-ft-sev-"+strings.ToLower(fr.Severity)
+	if !fr.Enabled {
+		dis = " disabled"
+	}
+	if fr.Default != "" {
+		cls += " gw-ft-sev-ov"
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, `<select class="%s" name="severity" hx-post="/policy/severity" hx-trigger="change" hx-swap="none" hx-vals='{"repo":%q,"frame":%q}' aria-label="severity for %s"%s%s>`,
+		cls, vm.Repo, fr.ID, htmlEsc(fr.ID), title, dis)
+	for _, s := range []string{"BLOCK", "WARN", "INFO"} {
+		sel := ""
+		if s == fr.Severity {
+			sel = " selected"
+		}
+		fmt.Fprintf(&b, `<option value="%s"%s>%s</option>`, s, sel, s)
+	}
+	b.WriteString(`</select>`)
+	return b.String()
+}
+
 // renderFrameRow renders a single frame row partial after a severity change.
 func renderFrameRow(w http.ResponseWriter, repo, frameID, sev string, saved bool) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -1164,8 +1209,8 @@ func (h policyHandlers) severity(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid severity", http.StatusBadRequest)
 		return
 	}
-	// Validate that the frame is in the repo's enabled list.
-	if !enabledMatch(frame, fp.Enabled) {
+	// Validate that the frame exists and is in the repo's enabled list.
+	if !knownFrameID(frame) || !enabledMatch(frame, fp.Enabled) {
 		http.Error(w, "frame not in this repo's policy", http.StatusBadRequest)
 		return
 	}
@@ -1178,6 +1223,12 @@ func (h policyHandlers) severity(w http.ResponseWriter, r *http.Request) {
 		Payload: map[string]any{"frame": frame, "severity": sev},
 	})
 	renderFrameRow(w, repo, frame, sev, true)
+	// The next-push counts depend on severity: refresh them like a toggle does.
+	if h.reposRoot != "" {
+		v := pendingNextPush(repo, false)
+		v.OOB = true
+		_ = policyTmpl.ExecuteTemplate(w, "nextPush", v)
+	}
 }
 
 func (h policyHandlers) repo(w http.ResponseWriter, r *http.Request) {

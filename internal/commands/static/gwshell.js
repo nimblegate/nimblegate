@@ -166,6 +166,16 @@
     if (!cb.classList || !cb.classList.contains('gw-toggle')) return;
     var tr = cb.closest('tr.gw-ft-row');
     if (tr) tr.setAttribute('data-on', cb.checked ? '1' : '0');
+    // A severity override is kept only for an enabled frame.
+    var sev = tr && tr.querySelector('select.gw-ft-sev');
+    if (sev) sev.disabled = !cb.checked;
+  });
+  // The severity selector takes the colour of the severity it shows.
+  document.body.addEventListener('change', function (e) {
+    var s = e.target;
+    if (!s.classList || !s.classList.contains('gw-ft-sev')) return;
+    s.classList.remove('gw-ft-sev-block', 'gw-ft-sev-warn', 'gw-ft-sev-info');
+    s.classList.add('gw-ft-sev-' + s.value.toLowerCase());
   });
 
   // A button with data-gw-toggle shows or hides the element it names.
