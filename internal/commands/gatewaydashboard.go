@@ -52,7 +52,9 @@ func feedSev(fs []gateway.Finding) string {
 	return "clean"
 }
 
-var feedFuncs = template.FuncMap{"feedSev": feedSev, "icon": gwicons.HTML, "refBreaks": refBreaks}
+var feedFuncs = template.FuncMap{"feedSev": feedSev, "icon": gwicons.HTML, "refBreaks": refBreaks,
+	"feedCount": feedCount, "feedPopID": feedPopID, "feedHasDetails": feedHasDetails, "feedGroups": feedGroups,
+	"feedFirst": feedFirst, "feedMore": feedMore, "feedShortRef": feedShortRef, "feedNotif": feedNotif, "feedDecision": feedDecision}
 
 // refBreaks lets a long ref name wrap after each "/" instead of mid-word.
 func refBreaks(ref string) template.HTML {
@@ -89,30 +91,48 @@ func serveFavicon(w http.ResponseWriter, _ *http.Request) {
 // Template set: "rows" is shared by the full page and the /feed fragment.
 var gwTmpl = func() *template.Template {
 	t := template.New("gwdash").Funcs(feedFuncs)
-	template.Must(t.New("rows").Parse(`{{if .Rows}}<table class="fr"><colgroup><col class="col-loc"><col class="col-msg"><col class="col-stat"><col class="col-reset"></colgroup><thead><tr><td class="k">time</td><td class="k">location</td><td class="k">status</td><td class="k"></td></tr></thead><tbody>{{range .Rows}}<tr data-feedsev="{{feedSev .Findings}}"><td class="loc"><time class="gw-ts gw-tc-{{.Time.UTC.Hour}}" datetime="{{.Time.UTC.Format "2006-01-02T15:04:05Z"}}">{{.Time.UTC.Format "2006-01-02 15:04:05"}}Z</time></td><td class="gw-msgcell"><span class="gw-repo">{{.Repo}}</span>{{if .RefDisplays}}{{range .RefDisplays}}{{if .ShortSHA}}<button type="button" class="gw-ref gw-ref-inline" aria-expanded="false" title="show file locations">{{refBreaks .Name}}</button> {{if .URL}}<a class="gw-sha" href="{{.URL}}" target="_blank" rel="noopener" title="open commit {{.SHA}} upstream">{{.ShortSHA}}</a>{{else}}<span class="gw-sha" data-copy="{{.SHA}}" title="commit SHA: same on dev box, gateway, and upstream - click to copy">{{.ShortSHA}}</span>{{end}}<span class="gw-refend"></span>{{else}}<button type="button" class="gw-ref" aria-expanded="false" title="show file locations">{{refBreaks .Name}}</button>{{end}}{{end}}{{else}}{{range .Refs}}<button type="button" class="gw-ref" aria-expanded="false" title="show file locations">{{refBreaks .}}</button>{{end}}{{end}}{{range .Locations}}<span class="gw-rmsg">{{.}}</span>{{end}}{{if and .Messages (not .Locations)}}<span class="gw-rmsg sub">-</span>{{end}}</td><td class="gw-statcell"><span class="gw-stat">{{if .Accept}}<span class="acc">{{icon "accept"}} accept</span>{{else}}<span class="rej">{{icon "reject"}} REJECT</span>{{end}}</span>{{with .NotificationStatus}}<span class="gw-notif gw-notif-{{.Indicator}}" title="{{.Message}}">{{icon .Symbol}} {{.Message}}</span>{{end}}{{if .Findings}}<div class="gw-finds">{{range .Findings}}<span class="gw-find">{{if .Message}}<button type="button" class="fnd {{.Severity}}" aria-expanded="false" title="show rule detail">{{.Severity}} {{.ID}}</button><span class="dmsg">{{.Message}}</span>{{else}}<span class="fnd {{.Severity}}">{{.Severity}} {{.ID}}</span>{{end}}{{if eq .Origin "linter"}}<span class="gw-orig" title="from a linter configured in this gateway's policy, not a stdlib frame - it has no catalog entry, and it stops existing if the config drops it">linter</span>{{end}}</span>{{end}}</div>{{end}}{{if .Suppressed}}<div class="gw-finds"><span class="gw-find"><button type="button" class="fnd SUPP" aria-expanded="false" title="hits the gateway whitelist exempted, and disable markers this push added - neither affected this decision; click to list them">{{len .Suppressed}} suppressed</button><span class="dmsg">{{range .Suppressed}}<span class="gw-suppitem">{{if .Severity}}{{.Severity}} {{end}}{{.Frame}}{{if eq .Origin "linter"}} <span class="gw-orig" title="from a linter configured in this gateway's policy, not a stdlib frame">linter</span>{{end}}{{if eq .Kind "marker"}} <span class="gw-orig" title="an appframes:disable marker this push added to the file: the pusher switched this rule off there, not the gateway whitelist">marker</span>{{end}} - {{.File}}{{if .Label}} - {{.Label}}{{end}}</span>{{end}}</span></span></div>{{end}}{{if .Overlaps}}<div class="gw-finds"><span class="gw-find"><a class="fnd INFO" href="/overlaps?repo={{.Repo}}" title="{{.OverlapTitle}}">overlap</a></span></div>{{end}}{{with .ActiveLoop}}<div class="gw-looprow"><span class="fnd LOOP" title="Active fix-loop on PR #{{.PRNumber}}">{{icon "loop"}} {{.AttemptCount}}/{{.MaxAttempts}}{{if .Exhausted}} exhausted{{else if .CurrentBot}} {{.CurrentBot}}{{end}}</span></div>{{end}}{{with .NotifOff}}<div class="gw-looprow"><span class="fnd WARN" title="Notifications are off for this repo, so this rejection posted no PR comment. Enable to activate the auto-PR loop.">no PR comment: notifications off</span> <a href="{{.EnableURL}}">Enable</a></div>{{end}}</td><td class="gw-resetcell">{{with .ActiveLoop}}{{if .ResetURL}}<form class="gw-loopresetform" method="post" action="{{.ResetURL}}" hx-post="{{.ResetURL}}" hx-headers='{"X-CSRF-Token":"{{$.CSRFToken}}"}' hx-confirm="Reset loop state for PR #{{.PRNumber}}? This deletes the per-PR state file."><button type="submit" class="gw-loopreset" title="Reset loop state for PR #{{.PRNumber}}">Reset</button></form>{{end}}{{end}}</td></tr>{{end}}</tbody></table>{{else}}<div class="frame" style="padding:18px;color:var(--gw-text-muted);background:var(--gw-bg-panel);border:1px dashed var(--gw-border);border-radius:6px"><p style="margin:0 0 8px;color:var(--gw-text-soft)"><b>No decisions yet.</b></p><p style="margin:0 0 4px;font-size:13px">Once you've authorized an SSH key and registered a repo, every push lands here as accept / reject / observed, typically within a second of the push completing.</p><p style="margin:6px 0 0;font-size:12px;color:var(--gw-text-fainter)">Setup: <a href="/ssh-keys" style="color:var(--gw-accent)">/ssh-keys</a> → <a href="/policy" style="color:var(--gw-accent)">/policy</a> → on your dev box <code>git remote set-url origin ssh://git@&lt;host&gt;:2222/~/&lt;repo&gt;.git</code> &amp; <code>git push</code> (Docker image; on a bare-metal install: <code>ssh://git@&lt;host&gt;/srv/gateway/repos/&lt;repo&gt;.git</code>. <a href="/health" style="color:var(--gw-accent)">Health</a> prints the exact URL).</p></div>{{end}}`))
-	template.Must(t.New("content").Parse(`{{if .Notice}}<div class="warn">{{icon "warn"}} {{.Notice}}</div>{{end}}
-<section>
-<h2 class="gw-pagehead">Feed</h2>
-<p class="gw-pagedesc">Live gateway decisions: every push since the last container start, newest first.</p>
-<p class="gw-pagedesc">Auto-refreshes every 5s by default (configurable on <a href="/settings" style="color:var(--gw-accent)">Settings</a>).</p>
-<p class="gw-feed-stats">{{.Summary.Repos}} repo(s) · {{.Summary.Accepts}} accepts · {{.Summary.Rejects}} rejects</p>
-{{if .Summary.TopBlock}}<p class="gw-feed-stats">Top block: <b>{{.Summary.TopBlock}}</b> ({{.Summary.TopBlockN}})</p>{{end}}
-<form class="gw-filters">
-  <select name="repo" hx-get="/feed" hx-target="#feed" hx-include="[name]">
+	template.Must(t.New("pill").Parse(`<span class="gw-pill {{.Class}}">{{.Text}}</span>`))
+	template.Must(t.New("sha").Parse(`{{if .URL}}<a class="gw-tag gw-sha" href="{{.URL}}" target="_blank" rel="noopener" title="open commit {{.SHA}} upstream">{{.ShortSHA}}</a>{{else}}<span class="gw-tag gw-sha" data-copy="{{.SHA}}" title="commit SHA: same on dev box, gateway, and upstream - click to copy">{{.ShortSHA}}</span>{{end}}`))
+	template.Must(t.New("rows").Parse(`{{if .Rows}}<div class="gw-fday">{{range .Rows}}{{$id := feedPopID .}}{{$det := feedHasDetails .}}{{$b := feedCount .Findings "block"}}{{$w := feedCount .Findings "warn"}}<div class="gw-frow" data-feedsev="{{feedSev .Findings}}">` +
+		`<span class="gw-frow-t"><time class="gw-ts gw-ts-t gw-tc-{{.Time.UTC.Hour}}" datetime="{{.Time.UTC.Format "2006-01-02T15:04:05Z"}}">{{.Time.UTC.Format "15:04"}}Z</time></span>` +
+		`<span class="gw-frow-where"><b>{{.Repo}}</b>{{if .RefDisplays}}<span class="gw-frow-ref">{{feedShortRef (index .RefDisplays 0).Name}}{{if gt (len .RefDisplays) 1}} <span class="gw-faint">+{{len (slice .RefDisplays 1)}}</span>{{end}}</span>{{else if .Refs}}<span class="gw-frow-ref">{{feedShortRef (index .Refs 0)}}{{if gt (len .Refs) 1}} <span class="gw-faint">+{{len (slice .Refs 1)}}</span>{{end}}</span>{{end}}</span>` +
+		`<span class="gw-frow-c">{{if .RefDisplays}}{{with index .RefDisplays 0}}{{if .ShortSHA}}{{template "sha" .}}{{else}}<span class="gw-frow-none">-</span>{{end}}{{end}}{{else}}<span class="gw-frow-none">-</span>{{end}}</span>` +
+		`<span class="gw-frow-c">{{if $b}}<button type="button" class="gw-cnt gw-cnt-block" popovertarget="{{$id}}" aria-label="{{$b}} block findings">{{$b}}</button>{{else}}<span class="gw-frow-none">-</span>{{end}}</span>` +
+		`<span class="gw-frow-c">{{if $w}}<button type="button" class="gw-cnt gw-cnt-warn" popovertarget="{{$id}}" aria-label="{{$w}} warn findings">{{$w}}</button>{{else}}<span class="gw-frow-none">-</span>{{end}}</span>` +
+		`<span class="gw-frow-f">{{if $det}}<button type="button" class="gw-findbtn" popovertarget="{{$id}}">{{with feedFirst .Findings}}<span class="gw-findbtn-first">{{.}}</span>{{end}}{{with feedMore .Findings}}<span class="gw-findbtn-more">+{{.}} more</span>{{end}}{{if not .Findings}}{{if .Suppressed}}<span class="gw-cnt">{{len .Suppressed}} suppressed</span>{{else}}<span class="gw-findbtn-more">details</span>{{end}}{{else if .Suppressed}}<span class="gw-findbtn-more">{{len .Suppressed}} suppressed</span>{{end}}</button>{{end}}` +
+		`{{with .ActiveLoop}}<span class="gw-tag" title="fix loop on PR #{{.PRNumber}}">loop {{.AttemptCount}}/{{.MaxAttempts}}</span>{{end}}{{if .Overlaps}}<a class="gw-tag" href="/overlaps?repo={{.Repo}}" title="{{.OverlapTitle}}">overlap</a>{{end}}</span>` +
+		`<span class="gw-frow-n">{{with .NotificationStatus}}<span title="{{.Message}}">{{template "pill" feedNotif .}}</span>{{end}}</span>` +
+		`<span class="gw-frow-d">{{template "pill" feedDecision .}}</span>` +
+		`{{if $det}}<div class="gw-pop" popover id="{{$id}}"><div class="gw-pop-head"><b>{{.Repo}}</b>{{range .RefDisplays}}<span class="gw-tag">{{feedShortRef .Name}}</span>{{if .ShortSHA}}{{template "sha" .}}{{end}}{{end}}<span class="gw-spacer"></span>{{template "pill" feedDecision .}}<button type="button" class="gw-btn gw-btn-sm gw-btn-ghost" popovertarget="{{$id}}" popovertargetaction="hide" aria-label="close">&times;</button></div><div class="gw-pop-body">` +
+		`{{range feedGroups .Findings}}<div class="gw-pop-sec"><h4><span class="gw-cnt gw-cnt-{{if or (eq .Severity "BLOCK") (eq .Severity "ERROR")}}block{{else if eq .Severity "WARN"}}warn{{else}}info{{end}}">{{.Severity}}</span> <code>{{.ID}}</code>{{if eq .Origin "linter"}} <span class="gw-tag" title="from a linter configured in this gateway's policy, not a stdlib frame">linter</span>{{end}}</h4><ul>{{range .Items}}<li>{{if .Loc}}<code>{{.Loc}}</code> {{end}}<span class="gw-pop-msg">{{.Msg}}</span></li>{{end}}</ul></div>{{end}}` +
+		`{{if .Suppressed}}<div class="gw-pop-sec"><h4>Suppressed, did not affect the decision</h4><ul>{{range .Suppressed}}<li>{{if .Severity}}<span class="gw-pop-msg">{{.Severity}}</span> {{end}}<code>{{.Frame}}</code>{{if eq .Origin "linter"}} <span class="gw-tag">linter</span>{{end}}{{if eq .Kind "marker"}} <span class="gw-tag" title="an appframes:disable marker this push added: the pusher switched this rule off there, not the gateway whitelist">marker</span>{{else}} <span class="gw-tag" title="exempted by the gateway whitelist">whitelist</span>{{end}} <span class="gw-pop-msg">{{.File}}{{if .Label}} - {{.Label}}{{end}}</span></li>{{end}}</ul></div>{{end}}` +
+		`{{if and .Messages (not .Findings)}}<div class="gw-pop-sec"><h4>Gateway messages</h4><ul>{{range .Messages}}<li class="gw-pop-msg">{{.}}</li>{{end}}</ul></div>{{end}}` +
+		`{{with .NotificationStatus}}<div class="gw-pop-sec"><h4>PR comment</h4><p>{{.Message}}</p></div>{{end}}` +
+		`{{with .ActiveLoop}}<div class="gw-pop-sec"><h4>Fix loop</h4><p>PR #{{.PRNumber}}: attempt {{.AttemptCount}} of {{.MaxAttempts}}{{if .Exhausted}}, gave up{{else if .CurrentBot}}, waiting for {{.CurrentBot}}{{end}}.</p>{{if .ResetURL}}<form class="gw-loopresetform" method="post" action="{{.ResetURL}}" hx-post="{{.ResetURL}}" hx-headers='{"X-CSRF-Token":"{{$.CSRFToken}}"}' hx-confirm="Reset loop state for PR #{{.PRNumber}}? This deletes the per-PR state file."><button type="submit" class="gw-btn gw-btn-sm gw-btn-danger">Reset loop</button></form>{{end}}</div>{{end}}` +
+		`{{with .NotifOff}}<div class="gw-pop-sec"><h4>No PR comment</h4><p>Notifications are off for this repo, so this rejection posted no PR comment. <a href="{{.EnableURL}}">Enable</a></p></div>{{end}}` +
+		`{{if .Overlaps}}<div class="gw-pop-sec"><h4>Overlaps</h4><p>{{.OverlapTitle}} <a href="/overlaps?repo={{.Repo}}">Overlaps</a></p></div>{{end}}` +
+		`</div></div>{{end}}</div>{{end}}</div>{{else}}<div class="gw-empty"><b>No decisions yet.</b><br>Once you have authorized an SSH key and registered a repo, every push lands here as accept, reject or observed, within a second of the push.<br><span class="gw-faint">Setup: <a href="/ssh-keys">SSH keys</a>, then <a href="/repos">Repos</a>, then on your dev box <code>git remote set-url origin ssh://git@&lt;host&gt;:2222/~/&lt;repo&gt;.git</code> and <code>git push</code> (Docker image; on a bare-metal install: <code>ssh://git@&lt;host&gt;/srv/gateway/repos/&lt;repo&gt;.git</code>). <a href="/health">Health</a> prints the exact URL.</span></div>{{end}}`))
+	template.Must(t.New("content").Parse(`{{if .Notice}}<div class="gw-callout gw-callout-block"><div class="gw-grow">{{.Notice}}</div></div>{{end}}
+<div class="gw-ov-head"><h1>Feed</h1><span class="gw-muted">every push the gateway judged</span></div>
+<p class="gw-pagedesc">Newest first. Click the findings of a push to see every file and line behind them, and what was suppressed. Refreshes every 5 s by default (<a href="/settings">Settings</a>).</p>
+<form class="gw-filterbar">
+  <select class="gw-input" name="repo" hx-get="/feed/rows" hx-target="#feed" hx-include="[name]" aria-label="repo">
     <option value="">all repos</option>
     {{$cur := .Filter.Repo}}{{range .Repos}}<option value="{{.}}"{{if eq . $cur}} selected{{end}}>{{.}}</option>{{end}}
   </select>
-  <label><input type="checkbox" name="rejects" value="1" hx-get="/feed" hx-target="#feed" hx-include="[name]"{{if .Filter.RejectsOnly}} checked{{end}}> only rejects</label>
-  <label><input type="checkbox" name="last100" value="1" hx-get="/feed" hx-target="#feed" hx-include="[name]"{{if .Filter.Last100}} checked{{end}}> last 100</label>
-  <input type="search" id="feed-search" class="gw-searchbox" placeholder="filter feed…" aria-label="filter feed"><span id="feed-count" class="sub"></span>
-  <span class="gw-statusfilter"><span class="sub">status:</span><span class="gw-sevchips"><button type="button" class="gw-feedchip fnd BLOCK" data-feedsev="BLOCK" aria-pressed="true">BLOCK</button><button type="button" class="gw-feedchip fnd WARN" data-feedsev="WARN" aria-pressed="true">WARN</button><button type="button" class="gw-feedchip fnd INFO" data-feedsev="INFO" aria-pressed="true">INFO</button><button type="button" class="gw-feedchip fnd" data-feedsev="clean" aria-pressed="true">clean</button></span></span>
-  <span class="gw-export" title="exports every matching decision for the selected repo and only-rejects filter; the search box and status chips are not applied"><a href="/feed/export?format=jsonl{{if .Filter.Repo}}&repo={{.Filter.Repo | urlquery}}{{end}}{{if .Filter.RejectsOnly}}&rejects=1{{end}}" data-export-format="jsonl" hx-boost="false" download>Export JSONL</a> · <a href="/feed/export?format=csv{{if .Filter.Repo}}&repo={{.Filter.Repo | urlquery}}{{end}}{{if .Filter.RejectsOnly}}&rejects=1{{end}}" data-export-format="csv" hx-boost="false" download>Export CSV</a></span>
+  <label class="gw-check"><input type="checkbox" name="rejects" value="1" hx-get="/feed/rows" hx-target="#feed" hx-include="[name]"{{if .Filter.RejectsOnly}} checked{{end}}> only rejects</label>
+  <label class="gw-check"><input type="checkbox" name="last100" value="1" hx-get="/feed/rows" hx-target="#feed" hx-include="[name]"{{if .Filter.Last100}} checked{{end}}> last 100</label>
+  <input type="search" id="feed-search" class="gw-input gw-feedsearch" placeholder="Search feed" aria-label="search feed"><span id="feed-count" class="gw-faint"></span>
+  <span class="gw-sevchips"><button type="button" class="gw-chip gw-feedchip" data-feedsev="BLOCK" aria-pressed="true"><span class="gw-chip-dot gw-chip-block"></span>BLOCK</button><button type="button" class="gw-chip gw-feedchip" data-feedsev="WARN" aria-pressed="true"><span class="gw-chip-dot gw-chip-warn"></span>WARN</button><button type="button" class="gw-chip gw-feedchip" data-feedsev="INFO" aria-pressed="true"><span class="gw-chip-dot gw-chip-info"></span>INFO</button><button type="button" class="gw-chip gw-feedchip" data-feedsev="clean" aria-pressed="true"><span class="gw-chip-dot"></span>clean</button></span>
+  <span class="gw-spacer"></span>
+  <span class="gw-btn-row" title="exports every matching decision for the selected repo and only-rejects filter; the search box and status chips are not applied"><a class="gw-btn gw-btn-sm" href="/feed/export?format=csv{{if .Filter.Repo}}&repo={{.Filter.Repo | urlquery}}{{end}}{{if .Filter.RejectsOnly}}&rejects=1{{end}}" data-export-format="csv" hx-boost="false" download>Export CSV</a><a class="gw-btn gw-btn-sm gw-btn-ghost" href="/feed/export?format=jsonl{{if .Filter.Repo}}&repo={{.Filter.Repo | urlquery}}{{end}}{{if .Filter.RejectsOnly}}&rejects=1{{end}}" data-export-format="jsonl" hx-boost="false" download>JSONL</a></span>
 </form>
-<div id="feed" hx-get="/feed" hx-trigger="load, every 5s" hx-include="[name]">{{template "rows" .}}</div>
-<div id="feed-older">{{template "loadolder" .}}</div>
-</section>`))
+<div class="gw-feedsum"><span><b>{{len .Rows}}</b> pushes shown</span><span><b>{{.Summary.Accepts}}</b> accepted</span><span><b>{{.Summary.Rejects}}</b> rejected</span><span>{{.Summary.Repos}} repo(s)</span></div>
+<div class="gw-feedhead"><span>Time</span><span>Repo / branch</span><span>Commit</span><span>Block</span><span>Warn</span><span>Findings</span><span>PR comment</span><span class="gw-feedhead-r">Decision</span></div>
+<div id="feed" hx-get="/feed/rows" hx-trigger="load, every 5s [gwFeedIdle()]" hx-include="[name]">{{template "rows" .}}</div>
+<div id="feed-older">{{template "loadolder" .}}</div>`))
 	template.Must(t.New("feed").Parse(`{{template "rows" .}}`))
-	template.Must(t.New("loadolder").Parse(`{{if .Summary.HasMore}}<button class="gw-loadolder" hx-get="/feed?before={{.Summary.OldestTime.UTC.Format "2006-01-02T15:04:05Z07:00"}}{{if .Filter.Repo}}&repo={{.Filter.Repo | urlquery}}{{end}}{{if .Filter.RejectsOnly}}&rejects=1{{end}}{{if .Filter.Last100}}&last100=1{{end}}" hx-target="this" hx-swap="outerHTML">Load older</button>{{end}}`))
+	template.Must(t.New("loadolder").Parse(`{{if .Summary.HasMore}}<button class="gw-btn gw-loadolder" hx-get="/feed/rows?before={{.Summary.OldestTime.UTC.Format "2006-01-02T15:04:05Z07:00"}}{{if .Filter.Repo}}&repo={{.Filter.Repo | urlquery}}{{end}}{{if .Filter.RejectsOnly}}&rejects=1{{end}}{{if .Filter.Last100}}&last100=1{{end}}" hx-target="this" hx-swap="outerHTML">Load older</button>{{end}}`))
 	template.Must(t.New("olderpage").Parse(`{{template "rows" .}}{{template "loadolder" .}}`))
 	return t
 }()
@@ -131,7 +151,7 @@ func renderGwPage(w http.ResponseWriter, vm gateway.ViewModel, notice string, ch
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	renderGwShell(w, gwLayout{Title: "gateway", Chrome: chrome, Content: template.HTML(buf.String())})
+	renderGwShell(w, gwLayout{Title: "Feed", Chrome: chrome, Content: template.HTML(buf.String()), V2: true})
 }
 
 // policyRootNotice returns a non-empty operator warning when the policy root
@@ -245,11 +265,13 @@ func gatewayDashboard(args []string) int {
 		return vm
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/" {
-			http.NotFound(w, r)
-			return
-		}
+	mux.HandleFunc("/", serveHome(*policyRoot, *sshKeysPath))
+	mux.HandleFunc("/overview/body", serveOverview(*policyRoot, *sshKeysPath, true))
+	mux.HandleFunc("/overview/checks", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(overviewChecks(*policyRoot, *reposRoot, *sshKeysPath, r.Host, time.Now()))
+	})
+	mux.HandleFunc("/feed", func(w http.ResponseWriter, r *http.Request) {
 		repo := ""
 		if q := r.URL.Query().Get("repo"); validRepoName(q) {
 			// Only a valid name reaches path joins; anything else means "no repo".
@@ -258,7 +280,7 @@ func gatewayDashboard(args []string) int {
 		renderGwPage(w, load(r), policyRootNotice(*policyRoot), buildChrome("feed", repo, *policyRoot))
 	})
 	var feedCache feedRenderCache
-	mux.HandleFunc("/feed", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/feed/rows", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		name := "feed"
 		if r.URL.Query().Get("before") != "" {
@@ -299,6 +321,7 @@ func gatewayDashboard(args []string) int {
 	mux.HandleFunc("/help", help.Handler())
 	mux.HandleFunc("/static/htmx.min.js", serveHtmx)
 	mux.HandleFunc("/static/gwshell.js", serveGwShellJS)
+	mux.HandleFunc("/static/gw.css", serveGwCSS)
 	mux.HandleFunc("/static/favicon.svg", serveFavicon)
 	mux.HandleFunc("/favicon.ico", serveFavicon)
 

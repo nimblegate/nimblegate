@@ -47,7 +47,7 @@ func serveGatewayFrames(policyRoot string) http.HandlerFunc {
 					http.Error(w, err.Error(), http.StatusInternalServerError)
 					return
 				}
-				renderGwShell(w, gwLayout{Title: id + " : gateway", Chrome: buildChrome("frames", repo, policyRoot), Content: template.HTML(buf.String())})
+				renderGwShell(w, gwLayout{Title: id, V2: true, Chrome: buildChrome("frames", repo, policyRoot), Content: template.HTML(buf.String())})
 				return
 			}
 			// A linter ID (app-correctness/<name>) has no catalog entry - it
@@ -59,7 +59,7 @@ func serveGatewayFrames(policyRoot string) http.HandlerFunc {
 					http.Error(w, err.Error(), http.StatusInternalServerError)
 					return
 				}
-				renderGwShell(w, gwLayout{Title: id + " : gateway", Chrome: buildChrome("frames", repo, policyRoot), Content: template.HTML(buf.String())})
+				renderGwShell(w, gwLayout{Title: id, V2: true, Chrome: buildChrome("frames", repo, policyRoot), Content: template.HTML(buf.String())})
 				return
 			}
 			// A linter's findings outlive the policy that declared it - the feed
@@ -73,7 +73,7 @@ func serveGatewayFrames(policyRoot string) http.HandlerFunc {
 				}
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				w.WriteHeader(http.StatusNotFound)
-				renderGwShell(w, gwLayout{Title: id + " : gateway", Chrome: buildChrome("frames", repo, policyRoot), Content: template.HTML(buf.String())})
+				renderGwShell(w, gwLayout{Title: id, V2: true, Chrome: buildChrome("frames", repo, policyRoot), Content: template.HTML(buf.String())})
 				return
 			}
 			http.Error(w, "no such frame or linter: "+id, http.StatusNotFound)
@@ -85,7 +85,7 @@ func serveGatewayFrames(policyRoot string) http.HandlerFunc {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		renderGwShell(w, gwLayout{Title: "frames : gateway", Chrome: buildChrome("frames", repo, policyRoot), Content: template.HTML(buf.String())})
+		renderGwShell(w, gwLayout{Title: "Frames", V2: true, Chrome: buildChrome("frames", repo, policyRoot), Content: template.HTML(buf.String())})
 	}
 }
 
@@ -340,73 +340,49 @@ func firstLineOfBody(body string) string {
 }
 
 var gwFramesListTmpl = template.Must(template.New("gwframes").Parse(
-	`<section>
-<h2 class="gw-pagehead">Frames</h2>
-<p class="gw-pagedesc">The stdlib catalog of checks the gateway can enforce against pushed trees. Inspection only. Apply kits or tick individual frames per-repo on <a href="/policy" style="color:var(--gw-accent)">Policy</a>.</p>
-<div class="gw-fbar"><input type="search" id="frame-search" class="gw-searchbox" placeholder="filter frames…" aria-label="filter frames"><span class="gw-sevchips"><button type="button" class="gw-sevchip fnd BLOCK" data-sev="BLOCK" aria-pressed="true">BLOCK</button><button type="button" class="gw-sevchip fnd WARN" data-sev="WARN" aria-pressed="true">WARN</button><button type="button" class="gw-sevchip fnd INFO" data-sev="INFO" aria-pressed="true">INFO</button></span> <span id="frame-count" class="sub">{{.Total}} frame(s)</span></div>
-<div class="gw-policy-browse" id="frames-catalog">
-{{define "gw-sub"}}
-    <details class="gw-sub">
-      <summary>{{.Display}}</summary>
-      {{if .Frames}}<ul class="gw-frames">
-        {{range .Frames}}
-        <li data-sev="{{.Severity}}">
-          <a href="/frames?id={{.ID}}"><code>{{.ID}}</code></a>
-          <span class="gw-fr-sev gw-sev-{{.SeverityCl}}">{{.Severity}}</span>
-          {{if .Summary}}<div class="meta">{{.Summary}}</div>{{end}}
-        </li>
-        {{end}}
-      </ul>{{end}}
-      {{range .Children}}{{template "gw-sub" .}}{{end}}
-    </details>
-{{end}}
-{{range .Categories}}
-  <details class="gw-cat">
-    <summary>{{.Display}} <span class="gw-summary-count">{{.Count}}</span></summary>
-    {{range .Subcategories}}{{template "gw-sub" .}}{{end}}
-  </details>
-{{else}}
-  <p class="sub">No frames loaded.</p>
-{{end}}
-</div>
-</section>`))
+	`<div class="gw-ov-head"><h1>Frames</h1><span class="gw-muted">{{.Total}} in the catalog</span></div>
+<p class="gw-ov-note">Every check the gateway can run against pushed trees. Inspection only: switch frames on per repo on <a href="/policy">Policy</a>.</p>
+<div class="gw-filterbar"><input type="search" id="frame-search" class="gw-input gw-ev-q" placeholder="Filter frames" aria-label="filter frames"><span class="gw-sevchips"><button type="button" class="gw-chip gw-frchip" data-sev="BLOCK" aria-pressed="true"><span class="gw-chip-dot gw-chip-block"></span>BLOCK</button><button type="button" class="gw-chip gw-frchip" data-sev="WARN" aria-pressed="true"><span class="gw-chip-dot gw-chip-warn"></span>WARN</button><button type="button" class="gw-chip gw-frchip" data-sev="INFO" aria-pressed="true"><span class="gw-chip-dot gw-chip-info"></span>INFO</button></span><span id="frame-count" class="gw-faint"></span></div>
+{{define "gw-sub"}}{{if .Frames}}
+<tr class="gw-ft-sub"><td colspan="3">{{.Display}}</td></tr>{{range .Frames}}
+<tr class="gw-ft-row" data-sev="{{.Severity}}"><td><a href="/frames?id={{.ID}}"><code>{{.ID}}</code></a></td><td class="gw-ft-desc">{{.Summary}}</td><td><span class="gw-pill gw-pill-{{if eq .Severity "BLOCK" "ERROR"}}block{{else if eq .Severity "WARN"}}warn{{else}}info{{end}}">{{.Severity}}</span></td></tr>{{end}}{{end}}{{range .Children}}{{template "gw-sub" .}}{{end}}{{end}}
+{{if .Categories}}<div class="gw-panel"><table class="gw-table gw-ftable" id="frames-catalog"><thead><tr><th>Frame</th><th>What it catches</th><th>Severity</th></tr></thead><tbody>
+{{range .Categories}}<tr class="gw-ft-grp"><td colspan="3"><div class="gw-ft-grphead"><b>{{.Display}}</b><span class="gw-faint">{{.Count}}</span></div></td></tr>
+{{range .Subcategories}}{{template "gw-sub" .}}{{end}}{{end}}
+</tbody></table></div>{{else}}<div class="gw-empty">No frames loaded.</div>{{end}}`))
 
 var gwFrameDetailTmpl = template.Must(template.New("gwframe").Funcs(template.FuncMap{"icon": gwicons.HTML}).Parse(
-	`<section>
-<h2 class="gw-pagehead"><span class="tag {{.Severity}}">{{.Severity}}</span> {{.ID}}</h2>
-<p class="gw-pagedesc"><a href="/frames" style="color:var(--gw-accent);text-decoration:none;display:inline-flex;align-items:center;gap:4px"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="10 4 5 8 10 12"/></svg> all frames</a> · {{.Category}} · {{.Lifecycle}}</p>
-<table class="fr">
-  <tr><td class="k">Category</td><td>{{.Category}}</td></tr>
-  <tr><td class="k">Tier</td><td>T{{.Tier}}</td></tr>
-  <tr><td class="k">Severity</td><td>{{.Severity}}{{if .OverriddenFrom}} (overridden from {{.OverriddenFrom}}){{end}}</td></tr>
-  <tr><td class="k">Triggers</td><td>{{.Triggers}}</td></tr>
-  {{if .Tags}}<tr><td class="k">Tags</td><td>{{.Tags}}</td></tr>{{end}}
-  <tr><td class="k">Lifecycle</td><td>{{.Lifecycle}}</td></tr>
-  <tr><td class="k">Enabled</td><td>{{.Enabled}}{{if not .HasCheck}} · {{icon "warn"}} no check function bound{{end}}</td></tr>
-  <tr><td class="k">Source</td><td>{{.Source}} - {{.SourcePath}}</td></tr>
-</table>
-<pre class="body">{{.Body}}</pre>
-</section>`))
+	`<p class="gw-crumb"><a class="gw-backlink" href="/frames"><span aria-hidden="true">&lsaquo;</span> All frames</a> · {{.Category}}</p>
+<div class="gw-ov-head"><h1><code class="gw-fr-id">{{.ID}}</code></h1><span class="gw-pill gw-pill-{{if eq .Severity "BLOCK" "ERROR"}}block{{else if eq .Severity "WARN"}}warn{{else}}info{{end}}">{{.Severity}}</span><span class="gw-tag">{{.Lifecycle}}</span></div>
+<div class="gw-stack gw-ov-gap gw-fr-detail">
+<div class="gw-panel"><div class="gw-panel-head"><h2>Facts</h2></div><table class="gw-table gw-kvtable">
+  <tr><th scope="row">Category</th><td>{{.Category}}</td></tr>
+  <tr><th scope="row">Tier</th><td>T{{.Tier}}</td></tr>
+  <tr><th scope="row">Severity</th><td>{{.Severity}}{{if .OverriddenFrom}} (overridden from {{.OverriddenFrom}}){{end}}</td></tr>
+  <tr><th scope="row">Triggers</th><td>{{.Triggers}}</td></tr>
+  {{if .Tags}}<tr><th scope="row">Tags</th><td>{{.Tags}}</td></tr>{{end}}
+  <tr><th scope="row">Lifecycle</th><td>{{.Lifecycle}}</td></tr>
+  <tr><th scope="row">Enabled</th><td>{{.Enabled}}{{if not .HasCheck}} <span class="gw-pill gw-pill-warn">no check function bound</span>{{end}}</td></tr>
+  <tr><th scope="row">Source</th><td>{{.Source}} <span class="gw-faint">{{.SourcePath}}</span></td></tr>
+</table></div>
+<div class="gw-panel"><div class="gw-panel-head"><h2>What it checks</h2></div><pre class="gw-fr-body">{{.Body}}</pre></div>
+</div>`))
 
-var gwLinterDetailTmpl = template.Must(template.New("gwlinter").Parse(
-	`<section>
-<h2 class="gw-pagehead"><span class="tag {{.Severity}}">{{.Severity}}</span> {{.ID}}</h2>
-<p class="gw-pagedesc"><a href="/frames" style="color:var(--gw-accent);text-decoration:none;display:inline-flex;align-items:center;gap:4px"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="10 4 5 8 10 12"/></svg> all frames</a> · linter</p>
-<p class="gw-pagedesc">A <b>linter</b> this repo's policy configures, not a stdlib frame. It has no catalog entry and stops existing if the policy drops it; its findings carry the synthetic frame ID above so they flow through the same audit, whitelist and gate pipeline as a frame's.</p>
-<table class="fr">
-  <tr><td class="k">Linter</td><td>{{.Name}}{{if .Builtin}} (built-in adapter){{else}} (custom){{end}}</td></tr>
-  <tr><td class="k">Severity</td><td>{{.Severity}}</td></tr>
-  {{if .Dir}}<tr><td class="k">Runs in</td><td>{{.Dir}}</td></tr>{{end}}
-  {{if .Patterns}}<tr><td class="k">Patterns</td><td>{{range $i, $p := .Patterns}}{{if $i}}, {{end}}{{$p}}{{end}}</td></tr>{{end}}
-  {{if .Command}}<tr><td class="k">Command</td><td>{{.Command}}{{range .Args}} {{.}}{{end}}</td></tr>{{end}}
-  {{if .Disable}}<tr><td class="k">Disabled rules</td><td>{{range $i, $d := .Disable}}{{if $i}}, {{end}}{{$d}}{{end}}</td></tr>{{end}}
-</table>
-</section>`))
+var gwLinterDetailTmpl = template.Must(template.New("gwlinter").Funcs(template.FuncMap{"icon": gwicons.HTML}).Parse(
+	`<p class="gw-crumb"><a class="gw-backlink" href="/frames"><span aria-hidden="true">&lsaquo;</span> All frames</a> · linter</p>
+<div class="gw-ov-head"><h1><code class="gw-fr-id">{{.ID}}</code></h1><span class="gw-pill gw-pill-{{if eq .Severity "BLOCK" "ERROR"}}block{{else if eq .Severity "WARN"}}warn{{else}}info{{end}}">{{.Severity}}</span></div>
+<div class="gw-callout gw-callout-info gw-ov-gap"><div class="gw-grow">A <b>linter</b> this repo's policy configures, not a stdlib frame. It has no catalog entry and stops existing if the policy drops it; its findings carry the synthetic frame ID above so they flow through the same audit, whitelist and gate pipeline as a frame's.</div></div>
+<div class="gw-panel gw-ov-gap"><table class="gw-table gw-kvtable">
+  <tr><th scope="row">Linter</th><td>{{.Name}}{{if .Builtin}} (built-in adapter){{else}} (custom){{end}}</td></tr>
+  <tr><th scope="row">Severity</th><td>{{.Severity}}</td></tr>
+  {{if .Dir}}<tr><th scope="row">Runs in</th><td><code>{{.Dir}}</code></td></tr>{{end}}
+  {{if .Patterns}}<tr><th scope="row">Patterns</th><td>{{range $i, $p := .Patterns}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}</td></tr>{{end}}
+  {{if .Command}}<tr><th scope="row">Command</th><td><code>{{.Command}}{{range .Args}} {{.}}{{end}}</code></td></tr>{{end}}
+  {{if .Disable}}<tr><th scope="row">Disabled rules</th><td>{{range $i, $d := .Disable}}{{if $i}}, {{end}}{{$d}}{{end}}</td></tr>{{end}}
+</table></div>`))
 
-var gwLinterGoneTmpl = template.Must(template.New("gwlintergone").Parse(
-	`<section>
-<h2 class="gw-pagehead">{{.ID}}</h2>
-<p class="gw-pagedesc"><a href="/frames" style="color:var(--gw-accent);text-decoration:none;display:inline-flex;align-items:center;gap:4px"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="10 4 5 8 10 12"/></svg> all frames</a> · not configured</p>
-<p class="gw-pagedesc">This ID belongs to a <b>linter</b>, not a stdlib frame, so it has no catalog entry.{{if .Repo}} <b>{{.Repo}}</b>'s policy no longer declares a linter by this name, so there is nothing left to describe.{{else}} No repo was named in the link, and a linter only exists inside the policy that declares it - open this ID from a repo's stats page to resolve it.{{end}}</p>
-<p class="gw-pagedesc">Findings it produced stay in the feed and the stats tables. They record what the gate saw when it ran, which is why the ID outlives the linter itself.</p>
-</section>`))
+var gwLinterGoneTmpl = template.Must(template.New("gwlintergone").Funcs(template.FuncMap{"icon": gwicons.HTML}).Parse(
+	`<p class="gw-crumb"><a class="gw-backlink" href="/frames"><span aria-hidden="true">&lsaquo;</span> All frames</a> · not configured</p>
+<div class="gw-ov-head"><h1><code class="gw-fr-id">{{.ID}}</code></h1></div>
+<div class="gw-callout gw-callout-info gw-ov-gap"><div class="gw-grow"><p class="gw-about-p">This ID belongs to a <b>linter</b>, not a stdlib frame, so it has no catalog entry.{{if .Repo}} <b>{{.Repo}}</b>'s policy no longer declares a linter by this name, so there is nothing left to describe.{{else}} No repo was named in the link, and a linter only exists inside the policy that declares it - open this ID from a repo's stats page to resolve it.{{end}}</p>
+<p class="gw-about-p gw-muted">Findings it produced stay in the feed and the stats tables. They record what the gate saw when it ran, which is why the ID outlives the linter itself.</p></div></div>`))

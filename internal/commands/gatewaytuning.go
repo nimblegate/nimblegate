@@ -14,10 +14,12 @@ import (
 	"html/template"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,6 +29,7 @@ import (
 	"nimblegate/internal/engine"
 	"nimblegate/internal/frames"
 	"nimblegate/internal/gateway"
+	"nimblegate/internal/gateway/analytics"
 	"nimblegate/internal/gateway/roi"
 	"nimblegate/internal/gwicons"
 	"nimblegate/internal/kits"
@@ -63,6 +66,7 @@ type policyVM struct {
 	Categories   []policyCategory
 	BuiltinKits  []policyKitInfo // for the Quick-start row
 	NewKitFrames []kitNewFrames  // applied kits that gained frames since this repo applied them
+	Hits         map[string]int  // findings per frame on this repo, last 30 days; nil = not loaded
 }
 
 type policyCategory struct {
@@ -81,8 +85,10 @@ type policySubcategory struct {
 type policyFrameRef struct {
 	ID       string // e.g. "security/no-hardcoded-credentials"
 	Enabled  bool
-	Severity string
+	Severity string // effective severity: the repo's override if set, else the frame's own
+	Default  string // the frame's own severity when the repo overrides it, else ""
 	Tier     int
+	Summary  string // first line of the frame's body: what it catches
 }
 
 type policyUserKit struct {
@@ -185,12 +191,20 @@ func buildPolicyView(policyRoot, repo string, enabled []string) policyVM {
 	domainBuckets := map[string][]policyFrameRef{}    // domain sub-bucket (security/html/...) → frames
 	displayBySub := map[string]string{}               // sub-bucket id → display label (for relabels like web→HTML)
 
+	var overrides map[string]string
+	if fp, err := gateway.LoadFramePolicy(policyRoot, repo); err == nil {
+		overrides = fp.Severity
+	}
 	for _, f := range allFrames {
 		ref := policyFrameRef{
 			ID:       f.ID(),
 			Enabled:  enabledSet[f.ID()],
 			Severity: string(f.Frontmatter.Severity),
 			Tier:     f.Frontmatter.EffectiveTier(),
+			Summary:  firstLineOfBody(f.Body),
+		}
+		if ov := overrides[f.ID()]; validSeverity(ov) && ov != ref.Severity {
+			ref.Default, ref.Severity = ref.Severity, ov
 		}
 		cl := classifyFrameAxis(f)
 		switch cl.Axis {
@@ -646,28 +660,27 @@ var policyTmpl = func() *template.Template {
 		}
 		return scanPreviewView{After: after, Now: now}
 	}})
-	template.Must(t.New("addRepoForm").Parse(`{{if .AllowEdits}}<details class="frame gw-add-repo"{{if not .Repos}} open{{end}}><summary class="gw-section-head">+ Add new repo to gateway</summary><form hx-post="/policy/repo/add" hx-headers='{"X-CSRF-Token":"{{.CSRFToken}}"}' hx-encoding="application/x-www-form-urlencoded" hx-target="body" hx-swap="outerHTML"><label>Name <input type="text" name="name" required pattern="[a-z0-9][a-z0-9._\-]*" placeholder="my-repo" title="Lowercase letters, numbers, dots (.), hyphens (-) and underscores (_). Must start with a letter or number. No spaces, no uppercase."></label><p class="sub">Lowercase letters, numbers, dots, hyphens, underscores. Must start with a letter or number.</p><label>Upstream URL <input type="text" name="upstream" required pattern="\s*(?![A-Za-z0-9+.\-]+::)[^\-\s].*" title="an https://, ssh://, git@host:path or local path URL; must not start with - or use a helper:: prefix" placeholder="https://github.com/owner/repo.git"></label><p class="sub">The repo's <b>HTTPS</b> clone URL (e.g. <code>https://github.com/owner/repo.git</code>) - not the <code>git@…</code> SSH form. The token below authenticates it; works for private repos too.</p><label>Upstream credential <input type="password" name="upstream_credential" autocomplete="new-password" placeholder="PAT / deploy token (optional, stored mode 0640, never logged)"></label><label>Protected refs <input type="text" name="protected_refs" value="refs/heads/*" placeholder="refs/heads/* refs/heads/main refs/heads/release/*" title="space-separated full ref names; bare branch names like &#34;main&#34; are auto-prefixed with refs/heads/. A trailing /* is recursive: &#34;refs/heads/*&#34; gates every branch at any depth, including agent/x and feature/x."></label><p class="sub">Default <code>refs/heads/*</code> gates <b>every</b> branch (required for the auto-PR loop). Gates push content only; branch deletion is separate, so main stays protected while feature branches remain deletable.</p><fieldset class="gw-status-fieldset"><legend>Status</legend><label><input type="checkbox" name="enabled" value="1" checked> enabled</label><label><input type="checkbox" name="observe" value="1"> observe-only</label></fieldset><p class="gw-add-note">The <b>Core</b> kit (21 catastrophic-prevention frames) is applied automatically. After registering, refine the selection in the Frame selection section at the bottom: apply additional kits (Web app, CF Pages, CF Workers, Security strict) or tick individual frames.</p><button type="submit">Register repo</button><p class="sub">First push will auto-scan and recommend more.</p></form></details>{{end}}`))
+	template.Must(t.New("addRepoForm").Parse(`{{if .AllowEdits}}<details class="frame gw-add-repo"{{if not .Repos}} open{{end}}><summary class="gw-section-head">+ Add new repo to gateway</summary><form hx-post="/policy/repo/add" hx-headers='{"X-CSRF-Token":"{{.CSRFToken}}"}' hx-encoding="application/x-www-form-urlencoded" hx-target="body" hx-swap="outerHTML"><label>Name <input type="text" name="name" required pattern="[a-z0-9][a-z0-9._\-]*" placeholder="my-repo" title="Lowercase letters, numbers, dots (.), hyphens (-) and underscores (_). Must start with a letter or number. No spaces, no uppercase."></label><p class="sub">Lowercase letters, numbers, dots, hyphens, underscores. Must start with a letter or number.</p><label>Upstream URL <input type="text" name="upstream" required pattern="\s*(?![A-Za-z0-9+.\-]+::)[^\-\s].*" title="an https://, ssh://, git@host:path or local path URL; must not start with - or use a helper:: prefix" placeholder="https://github.com/owner/repo.git"></label><p class="sub">The repo's <b>HTTPS</b> clone URL (e.g. <code>https://github.com/owner/repo.git</code>) - not the <code>git@…</code> SSH form. The token below authenticates it; works for private repos too.</p><label>Upstream credential <input type="password" name="upstream_credential" autocomplete="new-password" placeholder="PAT / deploy token (optional, stored mode 0640, never logged)"></label><label>Protected refs <input type="text" name="protected_refs" value="refs/heads/*" placeholder="refs/heads/* refs/heads/main refs/heads/release/*" title="space-separated full ref names; bare branch names like &#34;main&#34; are auto-prefixed with refs/heads/. A trailing /* is recursive: &#34;refs/heads/*&#34; gates every branch at any depth, including agent/x and feature/x."></label><p class="sub">Default <code>refs/heads/*</code> gates <b>every</b> branch (required for the auto-PR loop). Gates push content only; branch deletion is separate, so main stays protected while feature branches remain deletable.</p><fieldset class="gw-status-fieldset"><legend>Status</legend><label><input type="checkbox" name="enabled" value="1" checked> enabled</label><label><input type="checkbox" name="observe" value="1"> observe-only</label></fieldset><p class="gw-add-note">The <b>Core</b> kit (21 catastrophic-prevention frames) is applied automatically. After registering, refine it on the repo&#39;s Policy page: apply additional kits (Web app, CF Pages, CF Workers, Security strict) or tick individual frames.</p><button type="submit">Register repo</button><p class="sub">First push will auto-scan and recommend more.</p></form></details>{{end}}`))
 	// credentialSection is kept defined here so /repos can reuse the same form shape
 	// by invoking it with a data value that carries Repo, AllowEdits, and CSRFToken.
 	template.Must(t.New("credentialSection").Parse(`{{if and .AllowEdits .Repo}}<details class="frame gw-credential"><summary class="gw-section-head">Add or rotate upstream credential</summary><form class="gw-credform" hx-post="/policy/repo/credential" hx-headers='{"X-CSRF-Token":"{{.CSRFToken}}"}' hx-encoding="application/x-www-form-urlencoded"><input type="hidden" name="repo" value="{{.Repo}}"><label>New credential<input type="password" name="upstream_credential" autocomplete="new-password" placeholder="PAT / deploy token: overwrites the current credential"></label><button type="submit">Update credential</button><p class="gw-credform-note">Stored at <code>&lt;policy-root&gt;/{{.Repo}}/credential</code> with mode 0640. The previous value is gone after submit; no audit-log surface beyond a "credential-update" event with no payload.</p></form></details>{{end}}`))
-	template.Must(t.New("timeEstimatesSection").Parse(`{{if and .AllowEdits .Repo}}<details class="frame gw-time-estimates"><summary class="gw-section-head">Time-prevented estimates</summary><p class="gw-te-hint">Hours of debugging saved per blocking finding, by frame tier. These weight the <a href="/stats">/stats</a> "time saved" estimate only - they do not affect gating. A tier left at its built-in number is marked "default".</p><form hx-post="/policy/repo/time-estimates" hx-headers='{"X-CSRF-Token":"{{.CSRFToken}}"}' hx-encoding="application/x-www-form-urlencoded"><input type="hidden" name="repo" value="{{.Repo}}"><div class="gw-te-grid">{{range .TimeEstimates}}<label class="gw-te-row"><span class="gw-te-tier">Tier {{.Tier}}</span><input type="number" step="0.05" min="0" name="tier-{{.Tier}}" value="{{printf "%g" .Value}}"><span class="sub">{{if .IsDefault}}default{{else}}override{{end}}</span></label>{{end}}</div><button type="submit">Save estimates</button></form></details>{{end}}`))
+	template.Must(t.New("timeEstimatesSection").Parse(`{{if and .AllowEdits .Repo}}<section class="gw-time-estimates"><div class="gw-sec-head"><h2>Time-prevented estimates</h2></div><p class="gw-muted gw-te-note">Hours of debugging saved per blocking finding, by frame tier. They weight the "time saved" figure on <a href="/stats">Stats</a> only and do not affect gating.</p><form class="gw-panel gw-panel-body" hx-post="/policy/repo/time-estimates" hx-headers='{"X-CSRF-Token":"{{.CSRFToken}}"}' hx-encoding="application/x-www-form-urlencoded"><input type="hidden" name="repo" value="{{.Repo}}"><div class="gw-te2">{{range .TimeEstimates}}<label class="gw-te2-row"><span>Tier {{.Tier}}</span><input type="number" class="gw-input" step="0.05" min="0" name="tier-{{.Tier}}" value="{{printf "%g" .Value}}"><span class="gw-faint">{{if .IsDefault}}default{{else}}override{{end}}</span></label>{{end}}</div><button type="submit" class="gw-btn gw-btn-primary">Save estimates</button></form></section>{{end}}`))
 	template.Must(t.New("scanBanner").Parse(`{{with .ScanRec}}{{if not .Dismissed}}<div class="frame gw-scan-banner"><h2>Scan recommendation</h2><div class="sub">scanned {{.ScannedAt}}</div><div>recommended: {{range .RecommendedGroups}}<span class="gw-group">{{.Name}}</span> {{end}}</div>{{template "scanPreview" (scanPreviewOf $.ScanRecAfter $.NextPush)}}{{if $.AllowEdits}}<div class="gw-scan-actions"><form method="get" action="/policy/repo/scan-preview" style="display:inline"><input type="hidden" name="name" value="{{$.Repo}}"><button type="submit">Apply recommended</button></form><button hx-post="/policy/repo/scan-dismiss" hx-headers='{"X-CSRF-Token":"{{$.CSRFToken}}"}' hx-vals='{"name":"{{$.Repo}}"}'>Dismiss</button><button hx-post="/policy/repo/scan-rescan" hx-headers='{"X-CSRF-Token":"{{$.CSRFToken}}"}' hx-vals='{"name":"{{$.Repo}}"}'>Rescan now</button></div>{{end}}</div>{{end}}{{end}}`))
 	template.Must(t.New("archivedPanel").Parse(`{{if .Archived}}<details class="frame gw-archived"><summary>Archived repos ({{len .Archived}})</summary>{{range .Archived}}<div class="gw-archived-row"><span>{{.}}</span>{{if $.AllowEdits}}<form hx-post="/policy/repo/restore" hx-headers='{"X-CSRF-Token":"{{$.CSRFToken}}"}'><input type="hidden" name="name" value="{{.}}"><button type="submit">Restore</button></form><form hx-post="/policy/repo/delete" hx-headers='{"X-CSRF-Token":"{{$.CSRFToken}}"}' hx-confirm="Permanently delete {{.}}? This removes its bare repo (all git history) and policy/credential from the gateway. The upstream is untouched and other repos are unaffected. This cannot be undone."><input type="hidden" name="name" value="{{.}}"><button type="submit" class="danger">Delete permanently</button></form>{{end}}</div>{{end}}</details>{{end}}`))
 	template.Must(t.New("editRepoForm").Parse(`<details class="frame gw-edit-repo"><summary class="gw-section-head">+ Edit existing repo in gateway</summary>{{if .Repos}}<form><label>Repo: <select name="repo" hx-get="/policy" hx-target="body" hx-swap="outerHTML"><option value="">(pick a repo to edit)</option>{{range .Repos}}<option value="{{.}}"{{if eq . $.Repo}} selected{{end}}>{{.}}</option>{{end}}</select></label></form>{{if .Repo}}<p class="warn">{{icon "warn"}} You&#39;re editing live config for <b>{{.Repo}}</b>. Frame toggle changes take effect on next push to this repo.</p>{{end}}{{else}}<p class="sub">No repos registered yet. Add one above.</p>{{end}}</details>`))
-	template.Must(t.New("repoPicker").Parse(`<div class="gw-repo-picker">{{if .Repos}}<form style="display:inline"><label for="gw-policy-repo" style="font-size:12px;color:var(--gw-text-muted);margin-right:6px">Editing:</label><select name="repo" id="gw-policy-repo" data-policy-tab="{{.ActiveTab}}" onchange="if(this.value==='__repos'){window.location='/repos'}else if(this.value){var t=this.dataset.policyTab||'';var q='/policy?repo='+encodeURIComponent(this.value);if(t&&t!=='frames')q+='&tab='+encodeURIComponent(t);window.location=q}">{{$cur := .Repo}}{{range .Repos}}<option value="{{.}}"{{if eq . $cur}} selected{{end}}>{{.}}</option>{{end}}<option value="__repos">Manage repos →</option></select></form>{{else}}<div class="frame gw-policy-empty"><p class="sub">No repos registered yet. <a href="/repos" style="color:var(--gw-accent)">Add one in Repos</a></p></div>{{end}}</div>`))
-	template.Must(t.New("justRegisteredBanner").Parse(`{{if .JustRegistered}}<div class="gw-justregistered">{{icon "ok"}} <strong>{{.JustRegistered}}</strong> registered. Core kit applied. Refine selection below or go back to <a href="/repos">Repos</a>.</div>{{end}}`))
-	template.Must(t.New("unknownEntriesBanner").Parse(`{{if .UnknownEntries}}<div class="warn gw-unknown-entries">{{icon "warn"}} {{if .UnknownNone}}<b>This policy enables no checks.</b> Every push to a gated ref is rejected until [frames] enabled names a frame. {{end}}[frames] enabled entries that match no frame: {{range $i, $e := .UnknownEntries}}{{if $i}}, {{end}}<code>{{$e}}</code>{{end}}.{{if not .UnknownNone}} They select nothing; each push records a warning.{{end}}{{if .UnknownGroup}} The @group syntax was removed: <code>nimblegate lint</code> shows the kit to apply, or apply a kit below.{{end}}</div>{{end}}`))
-	template.Must(t.New("pageHeader").Parse(`{{if .Notice}}<div class="warn">{{icon "warn"}} {{.Notice}}</div>{{end}}
-<h2 class="gw-pagehead">Policy</h2>
-<p class="gw-pagedesc">Pick a repo to edit its frame policy. Manage repos at <a href="/repos" style="color:var(--gw-accent)">Repos</a>.</p>
+	template.Must(t.New("repoPicker").Parse(`<select class="gw-input gw-ctxbar-repo" name="repo" id="gw-policy-repo" aria-label="repo" data-policy-tab="{{.ActiveTab}}" onchange="if(this.value==='__repos'){window.location='/repos'}else if(this.value){var t=this.dataset.policyTab||'';var q='/policy?repo='+encodeURIComponent(this.value);if(t&&t!=='frames')q+='&tab='+encodeURIComponent(t);window.location=q}">{{if not .Repo}}<option value="" selected>pick a repo</option>{{end}}{{$cur := .Repo}}{{range .Repos}}<option value="{{.}}"{{if eq . $cur}} selected{{end}}>{{.}}</option>{{end}}<option value="__repos">Manage repos...</option></select>`))
+	template.Must(t.New("justRegisteredBanner").Parse(`{{if .JustRegistered}}<div class="gw-callout gw-callout-ok gw-ov-gap">{{icon "ok"}}<div class="gw-grow"><b>{{.JustRegistered}}</b> registered. Core kit applied. Refine the selection below or go back to <a href="/repos">Repos</a>.</div></div>{{end}}`))
+	template.Must(t.New("unknownEntriesBanner").Parse(`{{if .UnknownEntries}}<div class="gw-callout gw-callout-warn gw-ov-gap gw-unknown-entries">{{icon "warn"}}<div class="gw-grow">{{if .UnknownNone}}<b>This policy enables no checks.</b> Every push to a gated ref is rejected until [frames] enabled names a frame. {{end}}[frames] enabled entries that match no frame: {{range $i, $e := .UnknownEntries}}{{if $i}}, {{end}}<code>{{$e}}</code>{{end}}.{{if not .UnknownNone}} They select nothing; each push records a warning.{{end}}{{if .UnknownGroup}} The @group syntax was removed: <code>nimblegate lint</code> shows the kit to apply, or apply a kit below.{{end}}</div></div>{{end}}`))
+	template.Must(t.New("pageHeader").Parse(`{{if .Notice}}<div class="gw-callout gw-callout-block"><div class="gw-grow">{{.Notice}}</div></div>{{end}}
+<div class="gw-ov-head"><h1>Policy</h1><span class="gw-muted">which checks run on pushes to a repo</span></div>
+{{if .Repos}}<div class="gw-ctxbar"><span class="gw-ctxbar-lbl">Repo</span>{{template "repoPicker" .}}{{if .Repo}}{{with .Mode.Text}}<span class="gw-pill {{$.Mode.Class}}">{{.}}</span><span class="gw-muted gw-ctxbar-note">{{$.ModeNote}}</span>{{end}}<span class="gw-spacer"></span>{{with .NextPush}}<span class="gw-ctxbar-lbl">Next push</span>{{template "nextPush" .}}{{end}}{{end}}</div>{{else}}<div class="gw-empty gw-ov-gap"><b>No repos registered yet.</b><br><a class="gw-btn gw-btn-primary gw-ov-gap" href="/repos">Add one in Repos</a></div>{{end}}
 {{template "unknownEntriesBanner" .}}
 {{template "justRegisteredBanner" .}}
-{{template "scanBanner" .}}
-{{with .NextPush}}{{template "nextPush" .}}{{end}}`))
+{{template "scanBanner" .}}`))
 	template.Must(t.New("pageTrailer").Parse(`{{if .Authoring}}<h3 class="gw-section-head">Custom linters</h3><p class="sub">Regex-based rules you authored, runs alongside the stdlib frames.</p>{{.Authoring}}{{end}}
 {{if .NotifRail}}{{.NotifRail}}{{end}}
 {{if .Whitelisted}}<h3 class="gw-section-head">Whitelist ({{len .Whitelisted}})</h3><table class="fr"><tr><td class="k">frame</td><td class="k">path</td><td class="k">reason</td>{{if .AllowEdits}}<td class="k"></td>{{end}}</tr>{{range .Whitelisted}}<tr><td>{{.Frame}}</td><td>{{.Path}}</td><td>{{.Reason}}</td>{{if $.AllowEdits}}<td><form style="display:inline"><input type="hidden" name="repo" value="{{$.Repo}}"><input type="hidden" name="frame" value="{{.Frame}}"><input type="hidden" name="path" value="{{.Path}}"><button type="button" hx-post="/policy/whitelist/remove" hx-include="closest form" hx-target="next .wlrm-out" hx-swap="innerHTML">Remove</button></form><div class="wlrm-out"></div></td>{{end}}</tr>{{end}}</table>{{end}}`))
-	template.Must(t.New("whitelistSection").Parse(`{{if .Whitelisted}}<h3 class="gw-section-head">Whitelist ({{len .Whitelisted}})</h3><p class="gw-policy-context">Editing existing repo: <strong>{{.Repo}}</strong></p><p class="sub">Per-finding exemptions: paths skip the named frame for the recorded reason.</p><table class="fr"><tr><td class="k">frame</td><td class="k">path</td><td class="k">reason</td>{{if .AllowEdits}}<td class="k"></td>{{end}}</tr>{{range .Whitelisted}}<tr><td>{{.Frame}}</td><td>{{.Path}}</td><td>{{.Reason}}</td>{{if $.AllowEdits}}<td><form style="display:inline"><input type="hidden" name="repo" value="{{$.Repo}}"><input type="hidden" name="frame" value="{{.Frame}}"><input type="hidden" name="path" value="{{.Path}}"><button type="button" hx-post="/policy/whitelist/remove" hx-include="closest form" hx-target="next .wlrm-out" hx-swap="innerHTML">Remove</button></form><div class="wlrm-out"></div></td>{{end}}</tr>{{end}}</table>{{else}}<h3 class="gw-section-head">Whitelist</h3><p class="gw-policy-context">Editing existing repo: <strong>{{.Repo}}</strong></p><p class="sub">No suppressions yet. Add one from a /feed row's "Whitelist" button when a frame fires on a legitimate exception.</p>{{end}}`))
+	template.Must(t.New("whitelistSection").Parse(`<div class="gw-sec-head"><h2>Whitelist</h2>{{if .Whitelisted}}<span class="gw-cnt">{{len .Whitelisted}}</span>{{end}}<span class="gw-muted">a listed path skips the named frame, for the reason recorded</span></div>{{if .Whitelisted}}<div class="gw-panel"><table class="gw-table gw-wltable"><thead><tr><th>Frame</th><th>Path</th><th>Reason</th>{{if .AllowEdits}}<th></th>{{end}}</tr></thead><tbody>{{range .Whitelisted}}<tr><td><code>{{.Frame}}</code></td><td><code>{{.Path}}</code></td><td class="gw-muted">{{.Reason}}</td>{{if $.AllowEdits}}<td class="gw-actions"><form><input type="hidden" name="repo" value="{{$.Repo}}"><input type="hidden" name="frame" value="{{.Frame}}"><input type="hidden" name="path" value="{{.Path}}"><button type="button" class="gw-btn gw-btn-sm gw-btn-ghost" hx-post="/policy/whitelist/remove" hx-include="closest form" hx-target="next .wlrm-out" hx-swap="innerHTML">Remove</button></form><div class="wlrm-out"></div></td>{{end}}</tr>{{end}}</tbody></table></div>{{else}}<div class="gw-empty">Nothing whitelisted. When a frame fires on a legitimate exception, whitelist it with a reason from the Next push findings at the top of this page, or from Recurring findings on Stats.</div>{{end}}`))
 	return t
 }()
 
@@ -695,6 +708,8 @@ type policyPageData struct {
 	UnknownEntries []string // sanitised [frames] enabled entries that resolve to no frame
 	UnknownNone    bool     // the non-empty list resolves to nothing: the gate rejects every push
 	UnknownGroup   bool     // some entry uses the removed @group syntax
+	Mode           ovPill   // enforce / observe / off, for the context bar
+	ModeNote       string
 }
 
 // renderPolicyPage writes the /policy page content fragment (without shell chrome)
@@ -706,7 +721,7 @@ type policyPageData struct {
 func renderPolicyPage(w io.Writer, vm policyVM, opts policyPageOpts) error {
 	vm.ReadOnly = !opts.AllowEdits
 	activeTab := opts.ActiveTab
-	if activeTab != "linters" && activeTab != "whitelist" {
+	if activeTab != "linters" && activeTab != "whitelist" && !(activeTab == "estimates" && opts.AllowEdits) {
 		activeTab = "frames"
 	}
 	data := policyPageData{
@@ -751,6 +766,14 @@ func renderPolicyPage(w io.Writer, vm policyVM, opts policyPageOpts) error {
 		if p, err := (gateway.FilePolicyStore{Root: opts.PolicyRoot}).Load(vm.Repo); err == nil {
 			data.UpstreamURL = p.UpstreamURL
 			data.ProtectedRefs = strings.Join(p.ProtectedRefs, " ")
+			switch {
+			case !p.Enabled:
+				data.Mode, data.ModeNote = ovPill{"off", "gw-pill-off"}, "pushes are relayed without a check"
+			case p.Observe:
+				data.Mode, data.ModeNote = ovPill{"observe", "gw-pill-warn"}, "findings are recorded, pushes are never rejected"
+			default:
+				data.Mode, data.ModeNote = ovPill{"enforce", "gw-pill-ok"}, "BLOCK findings reject the push"
+			}
 		}
 		// Resolve per-tier time estimates (override or built-in default) for the editor.
 		if te, err := resolveTimeEstimates(opts.PolicyRoot, vm.Repo); err == nil {
@@ -776,38 +799,28 @@ func renderPolicyPage(w io.Writer, vm policyVM, opts policyPageOpts) error {
 	// Custom linters / Whitelist), then the active-repo bar appears under
 	// the tabs as a "you are editing X" context line for the tab content.
 	if vm.Repo != "" {
-		fmt.Fprint(w, policyTabStrip(activeTab, vm.Repo))
-	}
-
-	// Section 3: active repo picker + selected repo line + enabled summary.
-	// Sits between the tabs and the tab content so the "which repo am I
-	// editing?" question is answered right next to the content.
-	renderActiveRepoSection(w, vm, data)
-
-	// Time-prevented estimates editor: per-repo tier-hour overrides for the
-	// /stats time-saved model. Backend shipped in v0.1.0; the render was never
-	// wired in the category-tree rewrite, so reconnect it here.
-	if vm.Repo != "" && opts.AllowEdits {
-		var teBuf bytes.Buffer
-		if err := policyTmpl.ExecuteTemplate(&teBuf, "timeEstimatesSection", data); err != nil {
-			return err
-		}
-		if _, err := w.Write(teBuf.Bytes()); err != nil {
-			return err
-		}
+		fmt.Fprint(w, policyTabStrip(activeTab, vm.Repo, len(vm.Enabled), len(data.Whitelisted), opts.AllowEdits))
 	}
 
 	// Section 4: tab content (only the active tab).
 	if vm.Repo != "" {
 		switch activeTab {
+		case "estimates":
+			var teBuf bytes.Buffer
+			if err := policyTmpl.ExecuteTemplate(&teBuf, "timeEstimatesSection", data); err != nil {
+				return err
+			}
+			if _, err := w.Write(teBuf.Bytes()); err != nil {
+				return err
+			}
 		case "linters":
 			if data.Authoring != "" {
-				fmt.Fprintf(w, `<h3 class="gw-section-head">Custom linters</h3><p class="gw-policy-context">Editing existing repo: <strong>%s</strong></p><p class="sub">Regex-based rules you authored, runs alongside the stdlib frames.</p>`, htmlEsc(vm.Repo))
+				fmt.Fprint(w, `<div class="gw-sec-head"><h2>Custom linters</h2><span class="gw-muted">regex rules you write; they run alongside the frames</span></div>`)
 				if _, err := w.Write([]byte(data.Authoring)); err != nil {
 					return err
 				}
 			} else {
-				fmt.Fprintf(w, `<h3 class="gw-section-head">Custom linters</h3><p class="gw-policy-context">Editing existing repo: <strong>%s</strong></p><p class="sub">Read-only mode or no linters yet. Start the dashboard with <code>--allow-edits</code> to author one.</p>`, htmlEsc(vm.Repo))
+				fmt.Fprint(w, `<div class="gw-sec-head"><h2>Custom linters</h2></div><div class="gw-empty">No custom linters. Start the dashboard with <code>--allow-edits</code> to write one.</div>`)
 			}
 		case "whitelist":
 			var buf bytes.Buffer
@@ -818,420 +831,278 @@ func renderPolicyPage(w io.Writer, vm policyVM, opts policyPageOpts) error {
 				return err
 			}
 		default: // "frames"
+			if opts.PolicyRoot != "" {
+				vm.Hits = policyFrameHits(opts.PolicyRoot, vm.Repo, time.Now())
+			}
 			if err := renderFrameSelection(w, vm); err != nil {
 				return err
 			}
 		}
 	} else if len(opts.Repos) > 0 {
-		if _, err := fmt.Fprint(w, `<section class="gw-policy gw-policy-empty"><h2>Frame selection</h2><p class="sub">Select a repo above to edit its frame policy.</p></section>`); err != nil {
+		if _, err := fmt.Fprint(w, `<div class="gw-empty gw-ov-gap">Pick a repo above to edit which checks run on its pushes.</div>`); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// policyTabStrip renders the Frames / Custom linters / Whitelist tab header.
-// activeTab is "frames", "linters", or "whitelist".
-func policyTabStrip(activeTab, repo string) string {
+// policyTabStrip renders the Frames / Custom linters / Whitelist / Time
+// estimates tabs. Time estimates only exists on an editable dashboard.
+func policyTabStrip(activeTab, repo string, frames, whitelisted int, allowEdits bool) string {
 	cls := func(t string) string {
 		if t == activeTab {
-			return "autopr-tab active"
+			return ` class="active"`
 		}
-		return "autopr-tab"
+		return ""
 	}
-	q := "?repo=" + repo
-	return `<style>
-.autopr-tabs{display:flex;gap:2px;margin:18px 0;border-bottom:1px solid var(--gw-border);padding:0}
-.autopr-tab{display:inline-block;padding:10px 18px;color:var(--gw-text-muted);text-decoration:none;font-size:13px;font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px}
-.autopr-tab:hover{color:var(--gw-text)}
-.autopr-tab.active{color:var(--gw-accent);border-bottom-color:var(--gw-accent);font-weight:600}
-</style>
-<nav class="autopr-tabs">
-<a href="/policy` + q + `" class="` + cls("frames") + `">Frames</a>
-<a href="/policy` + q + `&amp;tab=linters" class="` + cls("linters") + `">Custom linters</a>
-<a href="/policy` + q + `&amp;tab=whitelist" class="` + cls("whitelist") + `">Whitelist</a>
+	q := "?repo=" + url.QueryEscape(repo)
+	out := `<nav class="gw-tabs gw-policy-tabs">
+<a href="/policy` + q + `"` + cls("frames") + `>Frames <span class="gw-faint" id="gw-tabn-frames">` + strconv.Itoa(frames) + `</span></a>
+<a href="/policy` + q + `&amp;tab=linters"` + cls("linters") + `>Custom linters</a>
+<a href="/policy` + q + `&amp;tab=whitelist"` + cls("whitelist") + `>Whitelist <span class="gw-faint">` + strconv.Itoa(whitelisted) + `</span></a>`
+	if allowEdits {
+		out += `
+<a href="/policy` + q + `&amp;tab=estimates"` + cls("estimates") + `>Time estimates</a>`
+	}
+	return out + `
 </nav>`
-}
-
-// renderActiveRepoSection emits the Active repo block: the compact repo picker
-// followed by the selected-repo line and the currently-enabled-frames summary
-// (when a repo is selected), or an empty-state prompt linking to /repos.
-// The repo-header div (id="repo-header") is included here as the htmx OOB
-// swap target for the /policy/repo toggle handler.
-func renderActiveRepoSection(w io.Writer, vm policyVM, data policyPageData) {
-	fmt.Fprint(w, `<section class="frame">`)
-	fmt.Fprint(w, `<h3 class="gw-section-head">Active repo</h3>`)
-	var picker bytes.Buffer
-	_ = policyTmpl.ExecuteTemplate(&picker, "repoPicker", data)
-	_, _ = w.Write(picker.Bytes())
-	if vm.Repo != "" {
-		fmt.Fprintf(w, `<div id="repo-header"><p class="sub">Selected: <strong>%s</strong></p></div>`, htmlEsc(vm.Repo))
-		renderEnabledSummary(w, vm)
-	} else if len(data.Repos) == 0 {
-		fmt.Fprint(w, `<p class="sub">No repo selected. Pick one above or register a new one at <a href="/repos">Repos</a>.</p>`)
-	}
-	fmt.Fprint(w, `</section>`)
-}
-
-// renderAppliedKitsRow emits the "Currently applied kits:" row with stable ID
-// for OOB swap targeting on frame toggle.
-func renderAppliedKitsRow(w io.Writer, vm policyVM) {
-	fmt.Fprint(w, `<div id="gw-policy-kits-row" class="gw-policy-applied">Currently applied kits:`)
-	n := computeAppliedKitPills(w, vm)
-	if n == 0 {
-		fmt.Fprint(w, ` <span class="sub">none</span>`)
-	}
-	fmt.Fprint(w, `</div>`)
-}
-
-// renderAppliedGroupsRow emits the "Currently applied groups:" row with stable
-// ID for OOB swap targeting. Returns the total which the caller uses for the
-// total-line (== unique enabled count).
-func renderAppliedGroupsRow(w io.Writer, vm policyVM) int {
-	fmt.Fprint(w, `<div id="gw-policy-groups-row" class="gw-policy-applied">Currently applied groups:`)
-	n := computeAppliedGroupPills(w, vm)
-	if n == 0 {
-		fmt.Fprint(w, ` <span class="sub">none</span>`)
-	}
-	fmt.Fprint(w, `</div>`)
-	return n
-}
-
-// renderTotalLine emits the wrapper div with id="gw-policy-total-row".
-// The ID makes it OOB-swappable by toggleFrame.
-func renderTotalLine(w io.Writer, total int) {
-	switch {
-	case total == 0:
-		fmt.Fprint(w, `<div id="gw-policy-total-row" class="gw-policy-total"></div>`)
-	case total == 1:
-		fmt.Fprint(w, `<div id="gw-policy-total-row" class="gw-policy-total">1 frame enabled</div>`)
-	default:
-		fmt.Fprintf(w, `<div id="gw-policy-total-row" class="gw-policy-total">%d frames enabled</div>`, total)
-	}
-}
-
-// renderEnabledSummary writes a compact, read-only summary of the active repo's
-// enabled frames grouped Category → Subcategory → frame ID. Gives the operator
-// a quick at-a-glance "what's actually on for this repo" view next to the Edit
-// picker; the full editable browse tree (with checkboxes) lives at the page
-// bottom and is the place to mutate state. Skips Platform/Framework
-// cross-listing - frames already counted under their primary category.
-func renderEnabledSummary(w io.Writer, vm policyVM) {
-	if len(vm.Enabled) == 0 {
-		fmt.Fprint(w, `<details class="frame gw-enabled-summary"><summary class="gw-section-head">Currently enabled frames</summary><p class="sub">No frames enabled for this repo yet. Apply a kit or tick frames in the Frame selection section below.</p></details>`)
-		return
-	}
-	enabledSet := map[string]bool{}
-	for _, id := range vm.Enabled {
-		enabledSet[id] = true
-	}
-	fmt.Fprintf(w, `<details class="frame gw-enabled-summary"><summary class="gw-section-head">Currently enabled frames (%d)</summary>`, len(vm.Enabled))
-	any := false
-	for _, c := range vm.Categories {
-		// v2 single-axis placement: each frame appears under exactly one
-		// axis (no cross-listings). The legacy v1 skip of platform+framework
-		// here would now drop platform-tagged frames entirely.
-		type subRow struct {
-			display string
-			ids     []string
-			depth   int
-		}
-		var subs []subRow
-		catCount := 0
-		var walk func(parentDisplay string, sub policySubcategory, depth int)
-		walk = func(parentDisplay string, sub policySubcategory, depth int) {
-			display := sub.Display
-			if parentDisplay != "" {
-				display = parentDisplay + " / " + sub.Display
-			}
-			var ids []string
-			for _, fr := range sub.Frames {
-				if enabledSet[fr.ID] {
-					ids = append(ids, fr.ID)
-				}
-			}
-			if len(ids) > 0 {
-				subs = append(subs, subRow{display: display, ids: ids, depth: depth})
-				catCount += len(ids)
-			}
-			for _, child := range sub.Children {
-				walk(sub.Display, child, depth+1)
-			}
-		}
-		for _, sub := range c.Subcategories {
-			walk("", sub, 0)
-		}
-		if catCount == 0 {
-			continue
-		}
-		any = true
-		fmt.Fprintf(w, `<div class="gw-summary-cat"><div class="gw-summary-cat-head">%s <span class="gw-summary-count">%d</span></div>`, htmlEsc(c.Display), catCount)
-		for _, s := range subs {
-			fmt.Fprintf(w, `<div class="gw-summary-sub gw-summary-sub-d%d"><div class="gw-summary-sub-name">%s</div><ul class="gw-summary-frames">`, s.depth, htmlEsc(s.display))
-			for _, id := range s.ids {
-				fmt.Fprintf(w, `<li><code>%s</code></li>`, htmlEsc(id))
-			}
-			fmt.Fprint(w, `</ul></div>`)
-		}
-		fmt.Fprint(w, `</div>`)
-	}
-	if !any {
-		fmt.Fprint(w, `<p class="sub">Enabled frame IDs don't match any known stdlib category: likely legacy <code>@</code>-prefixed entries. Apply a kit below to seed a clean per-repo selection.</p>`)
-	}
-	fmt.Fprint(w, `</details>`)
 }
 
 // renderFrameSelection writes the kit chips rows, quick-start row, and browse tree.
 func renderFrameSelection(w io.Writer, vm policyVM) error {
-	fmt.Fprintf(w, `<section class="gw-policy">
-  <h2 class="gw-section-head">Frame selection</h2>
-  <p class="gw-policy-context">Editing existing repo: <strong>%s</strong></p>
-
-  <div class="gw-policy-kits">
-    `, htmlEsc(vm.Repo))
-
-	renderKitUpdateNotice(w, vm)
-	renderAppliedKitsRow(w, vm)
-	fmt.Fprint(w, `
-    `)
-	total := renderAppliedGroupsRow(w, vm)
-
-	fmt.Fprint(w, `
-
-    <div class="gw-policy-quickstart">Quick start:`)
-	// Custom-kit creation button first, then built-in kit apply buttons.
-	// Linter authoring stays on the Custom linters tab to keep the mental
-	// model clean - Frames tab manages frames, Linters tab manages linters.
-	const readOnlyTitle = ` disabled title="read-only dashboard: start it with --allow-edits to change policy"`
+	fmt.Fprint(w, `<section class="gw-policy">
+  <div class="gw-sec-head"><h2>Kits</h2><span class="gw-muted">a kit switches on a set of frames; kits stack</span><span class="gw-spacer"></span>`)
 	if vm.ReadOnly {
-		fmt.Fprint(w, `
-      <button class="gw-kit-new"`+readOnlyTitle+`>+ New custom kit</button>`)
+		fmt.Fprint(w, `<button type="button" class="gw-btn gw-btn-sm gw-btn-ghost gw-kit-new" disabled title="read-only dashboard: start it with --allow-edits to change policy">New custom kit</button>`)
 	} else {
-		fmt.Fprintf(w, `
-      <button class="gw-kit-new" hx-get="/policy/kits/new-form" hx-vals='{"repo":%q}' hx-target="#gw-userkit-formslot" hx-swap="innerHTML">+ New custom kit</button>`, vm.Repo)
+		fmt.Fprintf(w, `<button type="button" class="gw-btn gw-btn-sm gw-btn-ghost gw-kit-new" hx-get="/policy/kits/new-form" hx-vals='{"repo":%q}' hx-target="#gw-userkit-formslot" hx-swap="innerHTML">New custom kit</button>`, vm.Repo)
 	}
-	for _, k := range vm.BuiltinKits {
-		disabled := ""
-		switch {
-		case k.FullyApplied:
-			disabled = ` disabled aria-pressed="true"`
-		case vm.ReadOnly:
-			disabled = readOnlyTitle
-		}
-		// A GET to the confirm view: it previews the next push with the kit
-		// merged in, and only its Apply button writes.
-		fmt.Fprintf(w, `
-      <form method="get" action="/policy/kits/preview" style="display:inline"><input type="hidden" name="repo" value="%s"><input type="hidden" name="name" value="%s"><button type="submit" class="gw-kit-apply"%s>Apply %s</button></form>`,
-			htmlEsc(vm.Repo), htmlEsc(k.Name), disabled, htmlEsc(k.Display))
-	}
+	fmt.Fprint(w, `</div>
+  <div class="gw-policy-kits">
+    `)
+	renderKitUpdateNotice(w, vm)
+	renderKitCards(w, vm, false)
 	fmt.Fprint(w, `
-    </div>
-    <div id="gw-userkit-formslot"></div>`)
-	// Total frame count on its own line below quick-start: groups row sum == unique enabled count.
-	renderTotalLine(w, total)
+    <div id="gw-userkit-formslot"></div>
+    `)
 	fmt.Fprint(w, `
   </div>`)
+	renderFramesTable(w, vm)
 	fmt.Fprint(w, `
-  <div class="gw-policy-browse">`)
-
-	// Custom user kits FIRST so freshly-created kits are immediately visible
-	// at the top of the browse area, not buried below the 9 stdlib categories.
-	// Wrapped under a "Custom Kits" subhead so the two domains (operator-
-	// authored kits vs stdlib categories) are visually distinct.
-	if len(vm.UserKits) > 0 {
-		fmt.Fprint(w, `
-    <h3 class="gw-browse-section-head">Custom Kits</h3>`)
-	}
-	for _, uk := range vm.UserKits {
-		confirmMsg := "Delete the custom kit '" + uk.Name + "' and remove its frames from this repo's gating policy?"
-		fmt.Fprintf(w, `
-    <details class="gw-cat gw-user-cat">
-      <summary>
-        <span>%s <span class="sub">(custom kit)</span></span>
-        <button type="button" class="gw-userkit-delete" hx-post="/policy/userkits/clear" hx-vals='{"name":%q,"repo":%q}' hx-confirm="%s" onclick="event.stopPropagation()">Delete</button>
-      </summary>
-      <ul class="gw-frames">`, htmlEsc(uk.Name), uk.Name, vm.Repo, htmlEsc(confirmMsg))
-		for _, fr := range uk.Frames {
-			checked := ""
-			if fr.Enabled {
-				checked = " checked"
-			}
-			fmt.Fprintf(w, `
-        <li>
-          <label>
-            <input type="checkbox" name="enabled"%s
-              hx-post="/policy/frames/toggle"
-              hx-swap="none"
-              hx-vals='{"id":%q,"repo":%q}'>
-            <code>%s</code>
-          </label>
-        </li>`, checked, fr.ID, vm.Repo, htmlEsc(fr.ID))
-		}
-		fmt.Fprint(w, `
-      </ul>
-    </details>`)
-	}
-
-	if len(vm.Categories) > 0 {
-		fmt.Fprint(w, `
-    <h3 class="gw-browse-section-head">System Default Groups</h3>`)
-	}
-	var renderSub func(sub policySubcategory)
-	renderSub = func(sub policySubcategory) {
-		fmt.Fprintf(w, `
-      <details class="gw-sub">
-        <summary>%s</summary>
-        <ul class="gw-frames">`, htmlEsc(sub.Display))
-		for _, fr := range sub.Frames {
-			checked := ""
-			if fr.Enabled {
-				checked = " checked"
-			}
-			fmt.Fprintf(w, `
-          <li id=%q>
-            <label>
-              <input type="checkbox" name="enabled"%s
-                hx-post="/policy/frames/toggle"
-                hx-swap="none"
-                hx-vals='{"id":%q,"repo":%q}'>
-              <code>%s</code>
-              <span class="gw-fr-sev gw-sev-%s">%s</span>
-            </label>
-          </li>`,
-				"fr-"+frameDOMID(fr.ID), checked, fr.ID, vm.Repo,
-				htmlEsc(fr.ID), strings.ToLower(fr.Severity), fr.Severity)
-		}
-		fmt.Fprint(w, `
-        </ul>`)
-		for _, child := range sub.Children {
-			renderSub(child)
-		}
-		fmt.Fprint(w, `
-      </details>`)
-	}
-	for _, c := range vm.Categories {
-		fmt.Fprintf(w, `
-    <details class="gw-cat">
-      <summary>%s</summary>`, htmlEsc(c.Display))
-		for _, sub := range c.Subcategories {
-			renderSub(sub)
-		}
-		fmt.Fprint(w, `
-    </details>`)
-	}
-
-	fmt.Fprint(w, `
-  </div>
 </section>`)
 	return nil
 }
 
-// computeAppliedKitPills emits one pill per applied kit (custom user kits first,
-// then built-in kits) showing the count of THAT KIT's frames currently enabled.
-// Pills with count 0 are omitted. The sum may exceed unique-enabled-count if
-// applied kits overlap - the total-line uses the groups row, not this.
-func computeAppliedKitPills(w io.Writer, vm policyVM) int {
-	enabledSet := map[string]bool{}
-	for _, id := range vm.Enabled {
-		enabledSet[id] = true
+// policyFrameHits is findings per frame for the repo over the last 30 days,
+// from the analytics DB (caught up first, as the Stats page does).
+func policyFrameHits(policyRoot, repo string, now time.Time) map[string]int {
+	db, err := analytics.Open(analyticsDBPath(policyRoot))
+	if err != nil {
+		return nil
 	}
-	total := 0
-	// Custom user kits first.
-	for _, uk := range vm.UserKits {
-		n := 0
-		for _, fr := range uk.Frames {
-			if enabledSet[fr.ID] {
-				n++
-			}
-		}
-		if n > 0 {
-			// Same destructive shape as the in-tree Delete button: drops the
-			// kit definition AND unticks frames. hx-confirm makes that
-			// explicit when the operator clicks the pill ×.
-			confirmMsg := "Delete the custom kit '" + uk.Name + "' and remove its frames from this repo's gating policy?"
-			fmt.Fprintf(w, `
-      <span class="gw-kit-chip gw-custom-pill" data-applied-userkit=%q>
-        %s <span class="gw-kit-count">%d</span>
-        <button class="gw-kit-clear" hx-post="/policy/userkits/clear" hx-vals='{"name":%q,"repo":%q}' hx-confirm="%s" aria-label="Clear %s">×</button>
-      </span>`, uk.Name, htmlEsc(uk.Name), n, uk.Name, vm.Repo, htmlEsc(confirmMsg), htmlEsc(uk.Name))
-			total += n
-		}
+	defer db.Close()
+	_, _ = analytics.Ingest(db, policyRoot)
+	hits, err := analytics.FrameCounts(db, analytics.StatsQuery{Repo: repo, Since: now.AddDate(0, 0, -30)})
+	if err != nil {
+		return nil
 	}
-	// Built-in applied kits next.
-	ks, _ := kits.LoadStdlib()
-	for _, kitName := range vm.AppliedKits {
-		display := kitName
-		for _, bk := range vm.BuiltinKits {
-			if bk.Name == kitName {
-				display = bk.Display
-				break
-			}
-		}
-		var kitFrames []string
-		if k, ok := ks.Get(kitName); ok {
-			kitFrames = k.Frames
-		}
-		n := 0
-		for _, fid := range kitFrames {
-			if enabledSet[fid] {
-				n++
-			}
-		}
-		if n > 0 {
-			fmt.Fprintf(w, `
-      <span class="gw-kit-chip" data-applied-kit=%q>
-        %s <span class="gw-kit-count">%d</span>
-        <button class="gw-kit-clear" hx-post="/policy/kits/clear" hx-vals='{"name":%q,"repo":%q}' aria-label="Clear %s">×</button>
-      </span>`, kitName, htmlEsc(display), n, kitName, vm.Repo, htmlEsc(display))
-			total += n
-		}
-	}
-	return total
+	return hits
 }
 
-// computeAppliedGroupPills emits one pill per category that has at least one
-// enabled frame - counting ALL enabled frames in that category regardless of
-// kit membership. Returns the sum of pill counts == unique enabled frame
-// count (every frame has exactly one primary category). Platform/Framework
-// cross-listings are skipped (they duplicate frames already counted under
-// the frame's primary category).
-func computeAppliedGroupPills(w io.Writer, vm policyVM) int {
+// policyGroupCount is how many of a category's frames are on, and how many
+// it has.
+func policyGroupCount(c policyCategory, enabled map[string]bool) (on, total int) {
+	var walk func(sub policySubcategory)
+	walk = func(sub policySubcategory) {
+		for _, fr := range sub.Frames {
+			total++
+			if enabled[fr.ID] {
+				on++
+			}
+		}
+		for _, ch := range sub.Children {
+			walk(ch)
+		}
+	}
+	for _, sub := range c.Subcategories {
+		walk(sub)
+	}
+	return on, total
+}
+
+func policyGroupCountSpan(w io.Writer, id string, on, total int, oob bool) {
+	attr := ""
+	if oob {
+		attr = ` hx-swap-oob="outerHTML"`
+	}
+	fmt.Fprintf(w, `<span class="gw-faint" id="gw-grpn-%s"%s>%d of %d on</span>`, htmlEsc(id), attr, on, total)
+}
+
+// renderFramesTable writes every frame as one table, grouped by category
+// (custom kits first): toggle, id, what it catches, severity, 30-day hits.
+// The rows keep the toggle's hx-post; a toggle swaps the group counts and the
+// tab count out of band.
+func renderFramesTable(w io.Writer, vm policyVM) {
+	enabled := map[string]bool{}
+	for _, id := range vm.Enabled {
+		enabled[id] = true
+	}
+	const readOnly = ` disabled title="read-only dashboard: start it with --allow-edits to change policy"`
+	row := func(fr policyFrameRef, domID bool) {
+		on, checked, dis := "0", "", ""
+		if fr.Enabled {
+			on, checked = "1", " checked"
+		}
+		if vm.ReadOnly {
+			dis = readOnly
+		}
+		id := ""
+		if domID {
+			id = fmt.Sprintf(` id="fr-%s"`, frameDOMID(fr.ID))
+		}
+		hits := `<span class="gw-faint">-</span>`
+		if n := vm.Hits[fr.ID]; n > 0 {
+			hits = strconv.Itoa(n)
+		}
+		fmt.Fprintf(w, `
+<tr class="gw-ft-row" data-on="%s"%s><td class="gw-ft-tog"><input type="checkbox" class="gw-toggle" name="enabled"%s%s hx-post="/policy/frames/toggle" hx-swap="none" hx-vals='{"id":%q,"repo":%q}' aria-label="enable %s"></td><td><code>%s</code></td><td class="gw-ft-desc">%s</td><td>%s</td><td class="gw-num">%s</td></tr>`,
+			on, id, checked, dis, fr.ID, vm.Repo, htmlEsc(fr.ID), htmlEsc(fr.ID), htmlEsc(fr.Summary), frameSeverityCell(vm, fr), hits)
+	}
+	fmt.Fprint(w, `
+<div class="gw-sec-head"><h2>Frames</h2><span class="gw-spacer"></span><input type="search" class="gw-input gw-ft-q" id="policy-frame-search" placeholder="Filter frames" aria-label="filter frames"><label class="gw-check"><input type="checkbox" id="policy-frame-on"> enabled only</label></div>
+<div class="gw-panel"><table class="gw-table gw-ftable" id="policy-frames"><thead><tr><th class="gw-ft-tog"></th><th>Frame</th><th>What it catches</th><th>Severity</th><th class="gw-num">30 days</th></tr></thead><tbody>`)
+	for _, uk := range vm.UserKits {
+		on := 0
+		for _, fr := range uk.Frames {
+			if enabled[fr.ID] {
+				on++
+			}
+		}
+		del := ""
+		if !vm.ReadOnly {
+			confirmMsg := "Delete the custom kit '" + uk.Name + "' and remove its frames from this repo's gating policy?"
+			del = fmt.Sprintf(`<button type="button" class="gw-btn gw-btn-sm gw-btn-ghost gw-userkit-delete" hx-post="/policy/userkits/clear" hx-vals='{"name":%q,"repo":%q}' hx-confirm="%s">Delete kit</button>`, uk.Name, vm.Repo, htmlEsc(confirmMsg))
+		}
+		fmt.Fprintf(w, `
+<tr class="gw-ft-grp"><td colspan="5"><div class="gw-ft-grphead"><b>%s</b><span class="gw-tag">custom kit</span><span class="gw-faint">%d of %d on</span><span class="gw-spacer"></span>%s</div></td></tr>`, htmlEsc(uk.Name), on, len(uk.Frames), del)
+		for _, fr := range uk.Frames {
+			row(fr, false)
+		}
+	}
+	for _, c := range vm.Categories {
+		on, total := policyGroupCount(c, enabled)
+		fmt.Fprintf(w, `
+<tr class="gw-ft-grp"><td colspan="5"><div class="gw-ft-grphead"><b>%s</b>`, htmlEsc(c.Display))
+		policyGroupCountSpan(w, c.ID, on, total, false)
+		fmt.Fprint(w, `<span class="gw-spacer"></span>`)
+		if on > 0 && !vm.ReadOnly {
+			fmt.Fprintf(w, `<button type="button" class="gw-btn gw-btn-sm gw-btn-ghost" data-applied-category=%q hx-post="/policy/category/clear" hx-vals='{"category":%q,"repo":%q}' aria-label="Clear %s">Turn all off</button>`, c.ID, c.ID, vm.Repo, htmlEsc(c.Display))
+		}
+		fmt.Fprint(w, `</div></td></tr>`)
+		var walk func(path string, sub policySubcategory)
+		walk = func(path string, sub policySubcategory) {
+			label := sub.Display
+			if path != "" {
+				label = path + " / " + sub.Display
+			}
+			if len(sub.Frames) > 0 {
+				fmt.Fprintf(w, `
+<tr class="gw-ft-sub"><td></td><td colspan="4">%s</td></tr>`, htmlEsc(label))
+				for _, fr := range sub.Frames {
+					row(fr, true)
+				}
+			}
+			for _, ch := range sub.Children {
+				walk(label, ch)
+			}
+		}
+		for _, sub := range c.Subcategories {
+			walk("", sub)
+		}
+	}
+	fmt.Fprint(w, `
+</tbody></table></div>
+<p class="gw-ov-note gw-ov-gap">Ticking a frame shows its effect in "Next push" at the top before the next real push. The 30-day column counts this repo's findings per frame.</p>`)
+}
+
+// renderKitCards writes every kit as a card: how many of its frames are on
+// for this repo, a bar for it, and its action (preview and apply, clear, or
+// delete for a custom kit). The grid has a stable id so a frame toggle can
+// swap it out of band and the counts follow at once.
+func renderKitCards(w io.Writer, vm policyVM, oob bool) {
 	enabledSet := map[string]bool{}
 	for _, id := range vm.Enabled {
 		enabledSet[id] = true
 	}
-	total := 0
-	var countEnabled func(sub policySubcategory) int
-	countEnabled = func(sub policySubcategory) int {
-		n := 0
-		for _, fr := range sub.Frames {
-			if enabledSet[fr.ID] {
-				n++
+	applied := map[string]bool{}
+	for _, k := range vm.AppliedKits {
+		applied[k] = true
+	}
+	const readOnly = ` disabled title="read-only dashboard: start it with --allow-edits to change policy"`
+	oobAttr := ""
+	if oob {
+		oobAttr = ` hx-swap-oob="outerHTML"`
+	}
+	card := func(name, sub string, on, total int, actions string, cls string) {
+		pct := 0.0
+		if total > 0 {
+			pct = float64(on) * 100 / float64(total)
+		}
+		fmt.Fprintf(w, `<div class="gw-kit%s"><div class="gw-kit-head"><b>%s</b><span class="gw-spacer"></span><span class="gw-faint">%d/%d</span></div><div class="gw-kit-desc" title="%s">%s</div><div class="gw-kit-bar"><i style="width:%.0f%%"></i></div><div class="gw-kit-actions">%s</div></div>`,
+			cls, htmlEsc(name), on, total, htmlEsc(sub), htmlEsc(sub), pct, actions)
+	}
+	fmt.Fprintf(w, `<div class="gw-kits" id="gw-policy-kits"%s>`, oobAttr)
+	ks, _ := kits.LoadStdlib()
+	for _, k := range vm.BuiltinKits {
+		var frames []string
+		if kk, ok := ks.Get(k.Name); ok {
+			frames = kk.Frames
+		}
+		on := 0
+		for _, f := range frames {
+			if enabledSet[f] {
+				on++
 			}
 		}
-		for _, child := range sub.Children {
-			n += countEnabled(child)
+		var act strings.Builder
+		switch {
+		case k.FullyApplied:
+			act.WriteString(`<span class="gw-pill gw-pill-ok">applied</span>`)
+		case vm.ReadOnly:
+			fmt.Fprintf(&act, `<button type="button" class="gw-btn gw-btn-sm gw-kit-apply"%s>Preview and apply</button>`, readOnly)
+		default:
+			// A GET to the confirm view: it previews the next push with the kit
+			// merged in, and only its Apply button writes.
+			fmt.Fprintf(&act, `<form method="get" action="/policy/kits/preview"><input type="hidden" name="repo" value="%s"><input type="hidden" name="name" value="%s"><button type="submit" class="gw-btn gw-btn-sm gw-kit-apply">Preview and apply</button></form>`,
+				htmlEsc(vm.Repo), htmlEsc(k.Name))
 		}
-		return n
+		if applied[k.Name] && on > 0 && !vm.ReadOnly {
+			fmt.Fprintf(&act, `<button type="button" class="gw-btn gw-btn-sm gw-btn-ghost gw-kit-clear" data-applied-kit=%q hx-post="/policy/kits/clear" hx-vals='{"name":%q,"repo":%q}' aria-label="Clear %s">Clear</button>`,
+				k.Name, k.Name, vm.Repo, htmlEsc(k.Display))
+		}
+		cls := ""
+		if on > 0 {
+			cls = " gw-kit-on"
+		}
+		card(k.Display, k.Description, on, len(frames), act.String(), cls)
 	}
-	for _, c := range vm.Categories {
-		// v2 single-axis placement: count all axes including platform and
-		// framework. The legacy v1 skip here would silently drop platform
-		// enabled-frame counts from the per-axis pill.
-		n := 0
-		for _, sub := range c.Subcategories {
-			n += countEnabled(sub)
+	for _, uk := range vm.UserKits {
+		on := 0
+		for _, fr := range uk.Frames {
+			if enabledSet[fr.ID] {
+				on++
+			}
 		}
-		if n > 0 {
-			fmt.Fprintf(w, `
-      <span class="gw-kit-chip gw-cat-pill" data-applied-category=%q>
-        %s <span class="gw-kit-count">%d</span>
-        <button class="gw-kit-clear" hx-post="/policy/category/clear" hx-vals='{"category":%q,"repo":%q}' aria-label="Clear %s">×</button>
-      </span>`, c.ID, htmlEsc(c.Display), n, c.ID, vm.Repo, htmlEsc(c.Display))
-			total += n
+		act := ""
+		if !vm.ReadOnly {
+			// Drops the kit definition AND unticks its frames, hence the confirm.
+			confirmMsg := "Delete the custom kit '" + uk.Name + "' and remove its frames from this repo's gating policy?"
+			act = fmt.Sprintf(`<button type="button" class="gw-btn gw-btn-sm gw-btn-danger gw-userkit-delete" data-applied-userkit=%q hx-post="/policy/userkits/clear" hx-vals='{"name":%q,"repo":%q}' hx-confirm="%s">Delete</button>`,
+				uk.Name, uk.Name, vm.Repo, htmlEsc(confirmMsg))
 		}
+		card(uk.Name, "custom kit", on, len(uk.Frames), act, " gw-kit-custom"+map[bool]string{true: " gw-kit-on", false: ""}[on > 0])
 	}
-	return total
+	fmt.Fprint(w, `</div>`)
 }
 
 // renderPolicyHTTP is the HTTP entry point: renders content into a buffer, then
@@ -1243,7 +1114,45 @@ func renderPolicyHTTP(w http.ResponseWriter, vm policyVM, opts policyPageOpts) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	renderGwShell(w, gwLayout{Title: "policy - " + vm.Repo, CSRFToken: opts.CSRFToken, Chrome: opts.Chrome, Content: template.HTML(buf.String())})
+	renderGwShell(w, gwLayout{Title: "policy - " + vm.Repo, CSRFToken: opts.CSRFToken, Chrome: opts.Chrome, Content: template.HTML(buf.String()), V2: true})
+}
+
+// frameSeverityCell is the frames table's severity: a selector on an editable
+// dashboard (disabled while the frame is off, since the override is kept only
+// for enabled frames), a pill otherwise. A repo override is marked and its
+// title names the frame's own severity.
+func frameSeverityCell(vm policyVM, fr policyFrameRef) string {
+	title := ""
+	if fr.Default != "" {
+		title = ` title="overridden for this repo; the frame's own severity is ` + htmlEsc(fr.Default) + `"`
+	}
+	if vm.ReadOnly || !validSeverity(fr.Severity) {
+		sevCls := map[string]string{"BLOCK": "gw-pill-block", "ERROR": "gw-pill-block", "WARN": "gw-pill-warn", "INFO": "gw-pill-info"}[fr.Severity]
+		mark := ""
+		if fr.Default != "" {
+			mark = `<span class="gw-ft-ov"` + title + `>override</span>`
+		}
+		return `<span class="gw-pill gw-pill-plain ` + sevCls + `"` + title + `>` + htmlEsc(fr.Severity) + `</span>` + mark
+	}
+	dis, cls := "", "gw-input gw-ft-sev gw-ft-sev-"+strings.ToLower(fr.Severity)
+	if !fr.Enabled {
+		dis = " disabled"
+	}
+	if fr.Default != "" {
+		cls += " gw-ft-sev-ov"
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, `<select class="%s" name="severity" hx-post="/policy/severity" hx-trigger="change" hx-swap="none" hx-vals='{"repo":%q,"frame":%q}' aria-label="severity for %s"%s%s>`,
+		cls, vm.Repo, fr.ID, htmlEsc(fr.ID), title, dis)
+	for _, s := range []string{"BLOCK", "WARN", "INFO"} {
+		sel := ""
+		if s == fr.Severity {
+			sel = " selected"
+		}
+		fmt.Fprintf(&b, `<option value="%s"%s>%s</option>`, s, sel, s)
+	}
+	b.WriteString(`</select>`)
+	return b.String()
 }
 
 // renderFrameRow renders a single frame row partial after a severity change.
@@ -1300,8 +1209,8 @@ func (h policyHandlers) severity(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid severity", http.StatusBadRequest)
 		return
 	}
-	// Validate that the frame is in the repo's enabled list.
-	if !enabledMatch(frame, fp.Enabled) {
+	// Validate that the frame exists and is in the repo's enabled list.
+	if !knownFrameID(frame) || !enabledMatch(frame, fp.Enabled) {
 		http.Error(w, "frame not in this repo's policy", http.StatusBadRequest)
 		return
 	}
@@ -1314,6 +1223,12 @@ func (h policyHandlers) severity(w http.ResponseWriter, r *http.Request) {
 		Payload: map[string]any{"frame": frame, "severity": sev},
 	})
 	renderFrameRow(w, repo, frame, sev, true)
+	// The next-push counts depend on severity: refresh them like a toggle does.
+	if h.reposRoot != "" {
+		v := pendingNextPush(repo, false)
+		v.OOB = true
+		_ = policyTmpl.ExecuteTemplate(w, "nextPush", v)
+	}
 }
 
 func (h policyHandlers) repo(w http.ResponseWriter, r *http.Request) {
@@ -1394,31 +1309,19 @@ func (h policyHandlers) toggleFrame(w http.ResponseWriter, r *http.Request) {
 	vm := buildPolicyView(h.policyRoot, repo, fp.Enabled)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 
-	// OOB 1: kits row
-	fmt.Fprint(w, `<div id="gw-policy-kits-row" hx-swap-oob="outerHTML" class="gw-policy-applied">Currently applied kits:`)
-	kn := computeAppliedKitPills(w, vm)
-	if kn == 0 {
-		fmt.Fprint(w, ` <span class="sub">none</span>`)
-	}
-	fmt.Fprint(w, `</div>`)
+	// OOB 1: kit cards
+	renderKitCards(w, vm, true)
 
-	// OOB 2: groups row
-	fmt.Fprint(w, `<div id="gw-policy-groups-row" hx-swap-oob="outerHTML" class="gw-policy-applied">Currently applied groups:`)
-	gn := computeAppliedGroupPills(w, vm)
-	if gn == 0 {
-		fmt.Fprint(w, ` <span class="sub">none</span>`)
+	// OOB 2: each group's "n of m on" and the Frames tab count.
+	enabledSet := map[string]bool{}
+	for _, id := range vm.Enabled {
+		enabledSet[id] = true
 	}
-	fmt.Fprint(w, `</div>`)
-
-	// OOB 3: total (groups row sum == unique enabled count)
-	fmt.Fprint(w, `<div id="gw-policy-total-row" hx-swap-oob="outerHTML" class="gw-policy-total">`)
-	switch {
-	case gn == 1:
-		fmt.Fprint(w, `1 frame enabled`)
-	case gn > 1:
-		fmt.Fprintf(w, `%d frames enabled`, gn)
+	for _, c := range vm.Categories {
+		on, total := policyGroupCount(c, enabledSet)
+		policyGroupCountSpan(w, c.ID, on, total, true)
 	}
-	fmt.Fprint(w, `</div>`)
+	fmt.Fprintf(w, `<span class="gw-faint" id="gw-tabn-frames" hx-swap-oob="outerHTML">%d</span>`, len(vm.Enabled))
 
 	// OOB 4: the next-push preview, so a tick shows its effect at once.
 	if h.reposRoot != "" {

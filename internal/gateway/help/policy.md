@@ -1,12 +1,12 @@
 # Policy
 
-Per-repo rule selection. The **Editing:** dropdown picks the repo; the tab strip below it splits the page into three focused views. All three tabs share the active-repo selector: switching tabs keeps your repo, switching repos keeps your tab.
+Per-repo rule selection. The context bar at the top holds the **Repo** selector (**Manage repos...** opens [Repos](/repos)), the repo's mode with what it means, and **Next push**: the BLOCK and WARN counts the latest pushed code would get under the current policy, with **Show findings**. Below it are four tabs: **Frames** (with the number enabled), **Custom linters**, **Whitelist** (with its count) and **Time estimates**. Switching tabs keeps your repo; switching repos keeps your tab.
 
-> **Observe vs enforce.** This page sets *which* frames run and at what severity, but whether a finding actually **blocks** a push depends on the repo's **mode** (the `off · observe · enforce` badge in the top bar, set when you register the repo). In **observe** mode every finding, even BLOCK-severity, is recorded but the push is relayed anyway: nothing is rejected. Flip the repo to enforce (untick *observe-only* on the repo, or `observe = false` in its `gateway.toml`) for BLOCK frames to actually stop a push.
+> **Observe vs enforce.** This page sets *which* frames run and at what severity, but whether a finding actually **blocks** a push depends on the repo's **mode** (shown in the context bar, set when you register the repo). In **observe** mode every finding, even BLOCK-severity, is recorded but the push is relayed anyway: nothing is rejected. Switch the repo to enforce (**Switch to enforce** in its ··· menu on [Repos](/repos), or `observe = false` in its `gateway.toml`) for BLOCK frames to actually stop a push.
 
 ## Next push preview
 
-For the selected repo, the **Next push preview** section states what the gate would do if the latest pushed code were pushed again under the current policy: "With this policy, the next push would: block X, warn Y", plus an expandable list of findings (severity, frame, file:line, label). It is the gate's own evaluation, not an estimate: the latest commit of the default branch (or, when the gate does not check that branch, the most recently committed gated branch) is extracted and checked with the same frames, gateway-held whitelist, `[scan]` settings, linters, size cap and scan timeout the pre-receive hook uses. The page opens at once and the section fills in when the check is done, also after each frame tick. The dashboard checks every repo in the background every 30 seconds, so after a push or a policy change the result is usually ready before you open the page; results are cached per commit and policy, so an unchanged repo is not rescanned. A repo with no pushed code yet says so instead.
+For the selected repo, **Next push** in the context bar states what the gate would do if the latest pushed code were pushed again under the current policy: "With this policy, the next push would: block X, warn Y", plus an expandable list of findings (severity, frame, file:line, label). It is the gate's own evaluation, not an estimate: the latest commit of the default branch (or, when the gate does not check that branch, the most recently committed gated branch) is extracted and checked with the same frames, gateway-held whitelist, `[scan]` settings, linters, size cap and scan timeout the pre-receive hook uses. The page opens at once and the counts fill in when the check is done, also after each frame toggle; **Show findings** opens the list. The dashboard checks every repo in the background every 30 seconds, so after a push or a policy change the result is usually ready before you open the page; results are cached per commit and policy, so an unchanged repo is not rescanned. A repo with no pushed code yet says so instead.
 
 - **Whitelist this**: each BLOCK row offers a one-line reason box. Submitting adds an exact-path entry (that one file, that one frame) to the repo's gateway-held whitelist, the same file the gate reads, and logs a `whitelist-add` event. The reason is required; paths with globs, `..` or line breaks are refused (use the Whitelist tab for patterns). Only on a dashboard started with `--allow-edits`.
 - **Apply recommended** and the kit **Apply** buttons open a confirm view first. It shows block and warn counts now and after applying, with findings the change adds marked **new**. Nothing is written until you press **Apply**.
@@ -14,15 +14,14 @@ For the selected repo, the **Next push preview** section states what the gate wo
 
 ## Frames
 
-Tick which frames nimblegate runs against pushes to the active repo. A frame is on if and only if its ID appears in `[frames] enabled` in the repo's `appframes.toml`.
+Which frames run against pushes to the repo. A frame is on if and only if its ID appears in `[frames] enabled` in the repo's `appframes.toml`.
 
-- **Apply a kit**: `Core` / `Web app` / `CF Pages` / `CF Workers` / `Security strict` / `Encoding strict` / `Agent shortcuts`. Kits are stackable; the chip row at the top shows live counts. Each Apply button opens the confirm view described above.
-- **Tick individual frames**: every kit's frames are visible in the browse tree, grouped by the v2 axes: **Core / Domain / Framework / Platform**. Cloudflare nests Cf Pages and Cf D1 as children; HTML sits under Domain (not Framework, since HTML cross-cuts every web framework). Ticking the same frame anywhere updates every browse path that shows it.
-- **New custom kit**: save your own named selection for one-click reuse later. Custom kits appear at the top of the browse tree.
-- **New kit frames notice**: when a newer nimblegate adds frames to a kit this repo applied, a notice above the kit row lists them. Nothing is enabled on upgrade. **Preview and add** opens the confirm view and enables only the new frames (frames you unticked yourself stay off); **Dismiss** hides the notice until a later version adds more. The Repos page shows a badge and Health a line for every repo with such frames.
-- **Override severity**: per-frame BLOCK ↔ WARN ↔ INFO when the default doesn't fit your context.
-- **Unknown entries banner**: when `[frames] enabled` holds entries that match no frame (a typo, a renamed frame, or the removed `@group` syntax), a warning above the page lists them. Each push then records a `policy/unknown-entries` WARN; if no entry matches anything, the policy enables no checks and every push to a gated ref is rejected until it names a frame. For `@group` entries, `nimblegate lint` shows the kit to apply.
-- **Currently enabled frames**: collapsed summary at the top of the page; click to expand the list grouped per axis. The number in parentheses is the unique-enabled count across all kits and individual ticks.
+- **Kits**: one card per kit (Core, Web app, Cloudflare Pages project, Cloudflare Workers project, Security strict, Encoding strict, Agent shortcuts), each with how many of its frames are on and what it is for. **Preview and apply** opens the confirm view described above; an applied kit shows **applied** and **Clear**. Kits stack.
+- **New custom kit**: save your own named selection for one-click reuse later; custom kits get cards too.
+- **New kit frames notice**: when a newer nimblegate adds frames to a kit this repo applied, a notice lists them. Nothing is enabled on upgrade. **Preview and add** opens the confirm view and enables only the new frames (frames you switched off yourself stay off); **Dismiss** hides the notice until a later version adds more. The Repos page shows a badge and Health a line for every repo with such frames.
+- **Frames table**: every frame, grouped by axis (Core, Domain, Platform, Framework) and sub-bucket, with a toggle, what it catches, its severity and its hits in the last 30 days. Each group says how many of its frames are on and has **Turn all off** (or on). **Filter frames** narrows the table as you type; **enabled only** hides the frames that are off.
+- **Severity**: each enabled frame's severity is a selector (BLOCK, WARN or INFO). Changing it overrides the frame's own severity for this repo only, saved as `[frames."<id>"] severity` in the repo's `appframes.toml`, logged as a `frame-severity` event, and applied from the next push; the Next push counts update at once. An overridden selector has a dashed border and its tooltip names the frame's own severity. A frame that is off has its selector greyed out; switch it on first. Read-only dashboards show the severity as a label, with **override** next to an overridden one.
+- **Unknown entries banner**: when `[frames] enabled` holds entries that match no frame (a typo, a renamed frame, or the removed `@group` syntax), a warning lists them. Each push then records a `policy/unknown-entries` WARN; if no entry matches anything, the policy enables no checks and every push to a gated ref is rejected until it names a frame. For `@group` entries, `nimblegate lint` shows the kit to apply.
 
 ## Frame vs custom linter: which to use
 
@@ -66,11 +65,11 @@ Each existing custom linter shows its name + patterns + regex + severity dropdow
 
 ## Whitelist
 
-The per-repo silenced findings: `file:line` + frame ID + reason. Survives frame disables (separate list, not a frame setting). New entries land here from the Whitelist button on Stats → Recurring findings.
+The per-repo silenced findings: `file:line` + frame ID + reason. Survives frame disables (separate list, not a frame setting). New entries land here from **Whitelist this** in the Next push findings, or from the Whitelist button on Stats → Recurring findings.
 
 - Exact paths match one file. Globs (`*` / `**`) match many; the path-input scope hint warns when your pattern matches more than one file.
 - **Remove**: deletes the entry; the next push that hits this file:line will re-fire the frame.
-- Notification rail editing used to live on this page; it moved to [Auto-PR · Setup](/auto-pr/config) so it can grow without crowding policy.
+- Notification settings are on [Auto-PR · Setup](/auto-pr/config).
 
 ## Time-prevented estimates
 

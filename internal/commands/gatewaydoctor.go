@@ -201,19 +201,13 @@ func healthTabStrip(active, repo string) string {
 	}
 	cls := func(t string) string {
 		if t == active {
-			return "autopr-tab active"
+			return ` class="active"`
 		}
-		return "autopr-tab"
+		return ""
 	}
-	return `<style>
-.autopr-tabs{display:flex;gap:2px;margin:18px 0;border-bottom:1px solid var(--gw-border);padding:0}
-.autopr-tab{display:inline-block;padding:10px 18px;color:var(--gw-text-muted);text-decoration:none;font-size:13px;font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px}
-.autopr-tab:hover{color:var(--gw-text)}
-.autopr-tab.active{color:var(--gw-accent);border-bottom-color:var(--gw-accent);font-weight:600}
-</style>
-<nav class="autopr-tabs">
-<a href="/health?tab=status` + repoArg + `" class="` + cls("status") + `">Status</a>
-<a href="/health?tab=diagnostics` + repoArg + `" class="` + cls("diagnostics") + `">Diagnostics</a>
+	return `<nav class="gw-tabs gw-health-tabs">
+<a href="/health?tab=status` + repoArg + `"` + cls("status") + `>Status</a>
+<a href="/health?tab=diagnostics` + repoArg + `"` + cls("diagnostics") + `>Diagnostics</a>
 </nav>`
 }
 
@@ -316,49 +310,34 @@ func hostNoPort(h string) string {
 	return h
 }
 
-var doctorTmpl = template.Must(template.New("doctor").Funcs(template.FuncMap{"icon": gwicons.HTML}).Parse(`<style>
-.gw-doc-ok{color:#5ee68e}
-.gw-doc-warn{color:#e6905e}
-.gw-doc-fail{color:#e06c75}
-.gw-doc-info{color:var(--gw-text-muted)}
-.gw-content .gw-doc-sec{margin:0 0 14px;padding:12px 16px;background:var(--gw-bg-control);border-radius:8px}
-.gw-doc-list{list-style:none;margin:6px 0;padding:0}
-.gw-doc-list li{padding:5px 0;border-bottom:1px solid var(--gw-border-subtle);font-size:13px}
-.gw-doc-list li:last-child{border-bottom:0}
-.gw-doc-name{color:var(--gw-text);font-weight:600;margin-left:4px}
-.gw-doc-reason{color:var(--gw-text-soft)}
-.gw-doc-fix{display:block;margin:2px 0 0 22px;color:var(--gw-text-muted);font-size:12px}
-.gw-doc-keys{list-style:none;margin:6px 0;padding:0;font-size:12px}
-.gw-doc-keys li{padding:3px 0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--gw-text-soft)}
-.gw-doc-steps{margin:6px 0;padding-left:20px;font-size:13px;color:var(--gw-text-soft)}
-.gw-doc-steps li{margin:6px 0}
-.gw-doc-steps pre{background:var(--gw-bg-control);padding:6px 10px;border-radius:4px;overflow-x:auto;font-size:12px;margin:4px 0 0}
-</style>
-<h2 class="gw-pagehead">Diagnostics</h2>
-<p class="gw-pagedesc">Read-only preflight: global gateway health, per-repo policy, and a copy-paste block to connect a dev machine. Nothing here changes state.</p>
-{{if .Online}}<p class="sub">Live connectivity checks ran (SSH gate dial + upstream auth).</p>{{else}}<p class="sub">Config-only view for speed. <a href="/health?tab=diagnostics&amp;online=1{{if .Repo}}&amp;repo={{.Repo}}{{end}}" style="color:var(--gw-accent)">Run live connectivity checks</a> (SSH gate + upstream auth; may take a few seconds per repo).</p>{{end}}
-
-<section class="frame gw-doc-sec">
-<h3 class="gw-section-head">Global</h3>
-<ul class="gw-doc-list">
-{{range .Global}}<li><span class="{{.Class}}">{{icon .Icon}}</span><span class="gw-doc-name">{{.Name}}</span> <span class="gw-doc-reason">- {{.Reason}}</span>{{if .Fix}}<span class="gw-doc-fix">{{.Fix}}</span>{{end}}</li>
-{{end}}</ul>
-{{if .Keys}}<details><summary>Authorized keys ({{len .Keys}}) - manage at <a href="/ssh-keys" style="color:var(--gw-accent)">/ssh-keys</a></summary>
-<ul class="gw-doc-keys">{{range .Keys}}<li>{{.Fingerprint}} {{.Type}} {{if .Comment}}{{.Comment}}{{else}}(no label){{end}}</li>{{end}}</ul>
-</details>{{else}}<p class="sub">No authorized keys. Add one at <a href="/ssh-keys" style="color:var(--gw-accent)">/ssh-keys</a>.</p>{{end}}
-</section>
-
+var doctorTmpl = template.Must(template.New("doctor").Funcs(template.FuncMap{"icon": gwicons.HTML, "dstat": doctorRowStatus}).Parse(`
+{{define "drow"}}<div class="gw-hcheck gw-hcheck-{{dstat .Class}}"><span class="gw-hcheck-ic">{{icon .Icon}}</span><span class="gw-hcheck-nm">{{.Name}}</span><span class="gw-hcheck-dt">{{.Reason}}{{if .Fix}}<code class="gw-hcheck-line gw-hcheck-fix">{{.Fix}}</code>{{end}}</span><span></span></div>{{end}}
+<div class="gw-callout gw-callout-info gw-ov-gap"><div class="gw-grow">Read-only preflight: gateway-wide checks, per-repo policy, and how to connect a dev machine. Nothing here changes state.
+{{if .Online}}<div class="gw-muted">Live connectivity checks ran (SSH gate dial and upstream auth).</div>{{else}}<div class="gw-muted">Config-only view, for speed. Live checks dial the SSH gate and test upstream auth; they can take a few seconds per repo.</div>{{end}}</div>{{if not .Online}}<a class="gw-btn gw-btn-sm" href="/health?tab=diagnostics&amp;online=1{{if .Repo}}&amp;repo={{.Repo}}{{end}}">Run live checks</a>{{end}}</div>
+<div class="gw-panel gw-ov-gap"><div class="gw-panel-head"><h2>Gateway</h2><span class="gw-spacer"></span>{{if .Keys}}<button type="button" class="gw-btn gw-btn-sm gw-btn-ghost" popovertarget="gw-doc-keys">Authorized keys ({{len .Keys}})</button>{{else}}<a class="gw-btn gw-btn-sm" href="/ssh-keys">No authorized keys: add one</a>{{end}}</div>
+{{range .Global}}{{template "drow" .}}{{end}}</div>
+{{if .Keys}}<div class="gw-pop" popover id="gw-doc-keys"><div class="gw-pop-head"><b>Authorized keys</b><span class="gw-spacer"></span><a href="/ssh-keys">Manage</a></div><div class="gw-pop-body"><ul class="gw-pop-keys">{{range .Keys}}<li><code>{{.Fingerprint}}</code> <span class="gw-tag">{{.Type}}</span> {{if .Comment}}{{.Comment}}{{else}}<span class="gw-faint">no label</span>{{end}}</li>{{end}}</ul></div></div>{{end}}
 {{range .Repos}}
-<section class="frame gw-doc-sec">
-<h3 class="gw-section-head">Repo: {{.Name}}</h3>
-<ul class="gw-doc-list">
-{{range .Checks}}<li><span class="{{.Class}}">{{icon .Icon}}</span><span class="gw-doc-name">{{.Name}}</span> <span class="gw-doc-reason">- {{.Reason}}</span>{{if .Fix}}<span class="gw-doc-fix">{{.Fix}}</span>{{end}}</li>
-{{end}}</ul>
-{{if .Conn}}<details><summary>Connect a dev machine / agent</summary>
-<ol class="gw-doc-steps">
+<div class="gw-panel gw-ov-gap"><div class="gw-panel-head"><h2>{{.Name}}</h2><span class="gw-muted">repo</span></div>
+{{range .Checks}}{{template "drow" .}}{{end}}
+{{if .Conn}}<details class="gw-conn"><summary>Connect a dev machine / agent</summary>
+<ol class="gw-conn-steps">
 {{range .Steps}}<li>{{.Note}}{{range .Cmds}}<pre>{{.}}</pre>{{end}}</li>
 {{end}}</ol>
 </details>{{end}}
-</section>
+</div>
 {{end}}
 `))
+
+// doctorRowStatus maps a doctor check class to the shared check-row status.
+func doctorRowStatus(class string) string {
+	switch class {
+	case "gw-doc-ok":
+		return "ok"
+	case "gw-doc-warn":
+		return "warn"
+	case "gw-doc-fail":
+		return "fail"
+	}
+	return "off"
+}

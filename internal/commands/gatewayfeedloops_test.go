@@ -216,9 +216,8 @@ func TestRenderGwFeed_showsNotificationIndicators(t *testing.T) {
 	for _, want := range []string{
 		"PR comment delivered",
 		"delivery failed after 20 attempts",
-		`class="gw-ico"`,
-		`class="gw-notif gw-notif-delivered"`,
-		`class="gw-notif gw-notif-deadlettered"`,
+		`gw-pill-info gw-pill-plain">PR comment</span>`,
+		`gw-pill-block">PR comment failed</span>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("feed body missing %q\n%s", want, body)
@@ -240,9 +239,7 @@ func TestRenderGwFeed_showsActiveLoopStrip(t *testing.T) {
 	renderGwFeed(rec, vm)
 	body := rec.Body.String()
 	for _, want := range []string{
-		`class="fnd LOOP"`, "3/5", "@bot-a", ">Reset<",
-		`class="gw-looprow"`,
-		`<col class="col-reset">`, `class="gw-resetcell"`,
+		`>loop 3/5</span>`, "attempt 3 of 5, waiting for @bot-a", ">Reset loop<",
 		`action="/feed/reset-loop?repo=api&amp;pr=42"`,
 		`hx-confirm`,
 	} {

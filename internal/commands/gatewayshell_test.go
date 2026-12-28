@@ -5,6 +5,8 @@ package commands
 import (
 	"net/http/httptest"
 	"nimblegate/internal/gateway"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -56,7 +58,7 @@ func TestRenderGwShell_activeSectionAndRepoLinks(t *testing.T) {
 	if !strings.Contains(b, `href="/stats?repo=api" class="gw-railitem active"`) {
 		t.Errorf("active Stats link with repo query missing:\n%s", b)
 	}
-	if !strings.Contains(b, `href="/?repo=api"`) {
+	if !strings.Contains(b, `href="/feed?repo=api"`) {
 		t.Errorf("Feed link should carry repo query:\n%s", b)
 	}
 }
@@ -65,7 +67,7 @@ func TestPolicyPage_hasShellChrome(t *testing.T) {
 	rec := httptest.NewRecorder()
 	renderPolicyHTTP(rec, policyVM{Repo: "api"}, policyPageOpts{Repos: []string{"api"}, Chrome: chromeData{ActiveSection: "policy", ActiveRepo: "api", Repos: []string{"api"}}})
 	b := rec.Body.String()
-	for _, want := range []string{`class="gw-rail"`, `id="repo-header"`, `href="/policy?repo=api" class="gw-railitem active"`} {
+	for _, want := range []string{`class="gw-rail"`, `class="gw-ctxbar"`, `href="/policy?repo=api" class="gw-railitem active"`} {
 		if !strings.Contains(b, want) {
 			t.Errorf("policy page missing %q\n%s", want, b)
 		}
@@ -109,12 +111,12 @@ func TestTopBarHasNoLicenseBadge(t *testing.T) {
 }
 
 // TestLocalDashboardUnaffected guards the invariant that the gateway shell CSS
-// lives only in gwShellStyle, never in the shared dashStyle (which the local
+// lives only in gwShellCSS (static/gw.css), never in the shared dashStyle (which the local
 // `nimblegate dashboard` also renders). If a future edit moves shell CSS into
 // dashStyle, this fails.
 func TestLocalDashboardUnaffected(t *testing.T) {
 	if strings.Contains(dashStyle, "gw-shell") || strings.Contains(dashStyle, "gw-rail") {
-		t.Fatalf("gateway shell CSS leaked into the shared dashStyle: keep it in gwShellStyle")
+		t.Fatalf("gateway shell CSS leaked into the shared dashStyle: keep it in static/gw.css")
 	}
 	if !strings.Contains(dashStyle, "header{padding") {
 		t.Errorf("dashStyle header rule unexpectedly changed")
@@ -138,5 +140,96 @@ func TestInlineSVGsCarryIntrinsicSize(t *testing.T) {
 				t.Errorf("%s: svg without intrinsic size: %s", page, s)
 			}
 		}
+	}
+}
+
+// The shell links the stylesheet instead of inlining it, and the stylesheet
+// carries every part the pages used to inline, in that order.
+func TestGwStylesheetServed(t *testing.T) {
+	rec := httptest.NewRecorder()
+	renderGwShell(rec, gwLayout{Title: "t"})
+	page := rec.Body.String()
+	if !strings.Contains(page, `<link rel="stylesheet" href="/static/gw.css">`) {
+		t.Fatal("page does not link /static/gw.css")
+	}
+	if strings.Contains(page, ".gw-shell{") {
+		t.Fatal("shell CSS is still inlined in the page")
+	}
+	css := string(gwStylesheet)
+	iDash, iShell, iHour, iDay := strings.Index(css, "header{padding"), strings.Index(css, ".gw-shell{"), strings.Index(css, ".gw-tc-0{"), strings.Index(css, ".gw-dc-0{")
+	if iDash < 0 || iShell < iDash || iHour < iShell || iDay < iHour {
+		t.Fatalf("stylesheet parts missing or out of order: %d %d %d %d", iDash, iShell, iHour, iDay)
+	}
+	if strings.Contains(css, "<style>") || strings.Contains(css, "</style>") {
+		t.Fatal("stylesheet still carries <style> tags")
+	}
+
+	rec = httptest.NewRecorder()
+	serveGwCSS(rec, httptest.NewRequest("GET", "/static/gw.css", nil))
+	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/css") || rec.Body.String() != css {
+		t.Fatalf("serve: code %d type %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	req := httptest.NewRequest("GET", "/static/gw.css", nil)
+	req.Header.Set("If-None-Match", rec.Header().Get("ETag"))
+	rec = httptest.NewRecorder()
+	serveGwCSS(rec, req)
+	if rec.Code != 304 || rec.Body.Len() != 0 {
+		t.Fatalf("revalidation: want 304 with no body, got %d", rec.Code)
+	}
+}
+
+// The 0.9.0 component classes must not reuse a class the older rules style
+// (an early .gw-menu did, and restyled the top bar on every page).
+func TestGwComponentClassesAreNew(t *testing.T) {
+	css := string(gwStylesheet)
+	i := strings.Index(css, "/* ==== 0.9.0 design tokens")
+	if i < 0 {
+		t.Fatal("0.9.0 section missing")
+	}
+	re := regexp.MustCompile(`\.(gw-[\w-]+)`)
+	old := map[string]bool{}
+	for _, m := range re.FindAllStringSubmatch(css[:i], -1) {
+		old[m[1]] = true
+	}
+	for _, m := range re.FindAllStringSubmatch(css[i:], -1) {
+		if old[m[1]] && m[1] != "gw-content" {
+			t.Errorf("new component class %q is already styled by older rules", m[1])
+		}
+	}
+}
+
+func TestGwRail_groupsAndBadges(t *testing.T) {
+	root := t.TempDir()
+	for _, r := range []string{"api", "web"} {
+		if err := os.MkdirAll(filepath.Join(root, r), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, r, "gateway.toml"), []byte("mode = \"enforce\"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	render := func() string {
+		var b strings.Builder
+		if err := gwLayoutTmpl.ExecuteTemplate(&b, "gwrail", buildChrome("feed", "", root)); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	b := render()
+	cfg, ins := strings.Index(b, ">Configure<"), strings.Index(b, ">Insight<")
+	if cfg < 0 || ins < cfg || strings.Index(b, ">Repos<") < cfg || strings.Index(b, ">Stats<") < ins {
+		t.Errorf("rail groups missing or out of order:\n%s", b)
+	}
+	if !strings.Contains(b, `<span class="label">Repos</span><span class="gw-railbadge">2</span>`) {
+		t.Errorf("repos badge missing")
+	}
+	if strings.Contains(b, "gw-railbadge-warn") {
+		t.Errorf("health badge shown with no problems")
+	}
+	if err := gateway.WriteRelayStatus(root, "api", gateway.RelayStatus{OK: false, Error: "exit status 128"}); err != nil {
+		t.Fatal(err)
+	}
+	if b := render(); !strings.Contains(b, `gw-railbadge-warn" title="1 problem(s): see Health">1<`) {
+		t.Errorf("health badge missing for a failing relay")
 	}
 }

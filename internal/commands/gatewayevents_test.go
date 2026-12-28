@@ -270,10 +270,10 @@ func TestEventsPage_HeaderRenamedToDetails(t *testing.T) {
 	rec := httptest.NewRecorder()
 	serveGatewayEvents(root)(rec, req)
 	body := rec.Body.String()
-	if strings.Contains(body, `>payload<`) {
+	if strings.Contains(body, `>Payload<`) || strings.Contains(body, `>payload<`) {
 		t.Error("column header must be 'details', not 'payload'")
 	}
-	if !strings.Contains(body, `>details<`) {
+	if !strings.Contains(body, `>Details<`) {
 		t.Error("column header 'details' not found")
 	}
 }

@@ -42,15 +42,15 @@ func TestRenderPage(t *testing.T) {
 	renderGwPage(rec, sampleVM(), "", chromeData{Build: "t", ActiveSection: "feed"})
 	b := rec.Body.String()
 	for _, want := range []string{
-		`<title>gateway</title>`, `>nimblegate</span>`, `class="gw-repolabel"`, `data-repo-switch`, "htmx.min.js", `id="feed"`, "no-private-keys-in-repo",
-		"accepts", "rejects",
+		`<title>Feed</title>`, `>nimblegate</span>`, `class="gw-repolabel"`, `data-repo-switch`, "htmx.min.js", `id="feed"`, "no-private-keys-in-repo",
+		"accepted", "rejected", `class="gw-content gw-v2"`,
 		`class="gw-rail"`, `class="gw-railitem active"`,
 	} {
 		if !strings.Contains(b, want) {
 			t.Errorf("page missing %q", want)
 		}
 	}
-	for _, want := range []string{`<table class="fr">`, `>time</td>`, `>location</td>`, `>status</td>`, ` REJECT</span>`, `class="gw-ico"`, `name="last100"`} {
+	for _, want := range []string{`class="gw-feedhead"`, `<span>Time</span>`, `<span>Repo / branch</span>`, `<span>PR comment</span><span class="gw-feedhead-r">Decision</span>`, `<span class="gw-frow-n">`, `class="gw-frow"`, `gw-pill-block">reject</span>`, `name="last100"`} {
 		if !strings.Contains(b, want) {
 			t.Errorf("feed table missing %q\n%s", want, b)
 		}
@@ -91,20 +91,19 @@ func TestFeedPerRowDetails(t *testing.T) {
 	if !strings.Contains(b, "OpenSSH private key") {
 		t.Errorf("detail must always render (no server-side gate):\n%s", b)
 	}
-	if !strings.Contains(b, `<button type="button" class="fnd BLOCK" aria-expanded="false" title="show rule detail">BLOCK security/no-private-keys-in-repo</button>`) {
-		t.Errorf("message finding must render a toggle button:\n%s", b)
-	}
-	if !strings.Contains(b, `<span class="dmsg">work.txt:1 : OpenSSH private key</span>`) {
-		t.Errorf("message finding must render its dmsg:\n%s", b)
-	}
-	if !strings.Contains(b, `<span class="fnd INFO">INFO style/note</span>`) {
-		t.Errorf("message-less finding must render a plain chip:\n%s", b)
-	}
-	if !strings.Contains(b, `class="gw-repo"`) || !strings.Contains(b, `class="gw-ref"`) {
-		t.Errorf("message cell must stack repo/ref:\n%s", b)
-	}
-	if !strings.Contains(b, `<button type="button" class="gw-ref" aria-expanded="false"`) {
-		t.Errorf("gw-ref must be a button so it can toggle message visibility:\n%s", b)
+	id := feedPopID(rows[0])
+	for _, want := range []string{
+		`<div class="gw-pop" popover id="` + id + `">`,
+		`<button type="button" class="gw-findbtn" popovertarget="` + id + `"><span class="gw-findbtn-first">security/no-private-keys-in-repo</span><span class="gw-findbtn-more">+1 more</span>`,
+		`<button type="button" class="gw-cnt gw-cnt-block" popovertarget="` + id + `" aria-label="1 block findings">1</button>`,
+		`<span class="gw-cnt gw-cnt-block">BLOCK</span> <code>security/no-private-keys-in-repo</code>`,
+		`<code>work.txt:1</code> <span class="gw-pop-msg">OpenSSH private key</span>`,
+		`<span class="gw-cnt gw-cnt-info">INFO</span> <code>style/note</code>`,
+		`<span class="gw-frow-where"><b>demo</b><span class="gw-frow-ref">main</span>`,
+	} {
+		if !strings.Contains(b, want) {
+			t.Errorf("feed row missing %q:\n%s", want, b)
+		}
 	}
 }
 
@@ -140,7 +139,7 @@ func TestRenderFeed_showsNonBlockingFindings(t *testing.T) {
 	if !strings.Contains(b, "accept") {
 		t.Fatalf("expected the accept label, got:\n%s", b)
 	}
-	for _, want := range []string{"app-correctness/no-owner-todos", "WARN", "fnd"} {
+	for _, want := range []string{"app-correctness/no-owner-todos", "WARN", `gw-cnt gw-cnt-warn`} {
 		if !strings.Contains(b, want) {
 			t.Errorf("accepted row missing %q (non-blocking finding not rendered):\n%s", want, b)
 		}
@@ -168,7 +167,7 @@ func TestFeedTimeHasHourColorClass(t *testing.T) {
 	rec := httptest.NewRecorder()
 	renderGwFeed(rec, sampleVM()) // first record 2026-05-26T12:01:00Z → hour 12
 	b := rec.Body.String()
-	if !strings.Contains(b, `class="gw-ts gw-tc-12"`) {
+	if !strings.Contains(b, `class="gw-ts gw-ts-t gw-tc-12"`) {
 		t.Errorf("feed time should carry the hour-12 color class:\n%s", b)
 	}
 }
@@ -204,7 +203,7 @@ func TestFeedHasStatusChips(t *testing.T) {
 	renderGwPage(rec, sampleVM(), "", chromeData{ActiveSection: "feed"})
 	b := rec.Body.String()
 	for _, w := range []string{
-		`class="gw-feedchip fnd BLOCK" data-feedsev="BLOCK"`,
+		`class="gw-chip gw-feedchip" data-feedsev="BLOCK"`,
 		`data-feedsev="WARN"`, `data-feedsev="INFO"`, `data-feedsev="clean"`,
 	} {
 		if !strings.Contains(b, w) {
@@ -226,16 +225,19 @@ func TestFeedStacksFindings(t *testing.T) {
 	rec := httptest.NewRecorder()
 	renderGwFeed(rec, vm)
 	b := rec.Body.String()
-	for _, want := range []string{`class="gw-statcell"`, `class="gw-finds"`, `class="gw-find"`} {
+	for _, want := range []string{`aria-label="1 block findings">1</button>`, `aria-label="1 warn findings">1</button>`, `+1 more`, `class="gw-frow-t"`, `<code>key.pem:1</code>`} {
 		if !strings.Contains(b, want) {
 			t.Errorf("feed missing %q\n%s", want, b)
 		}
 	}
-	if n := strings.Count(b, `class="gw-find"`); n != 2 {
-		t.Errorf("want 2 gw-find spans (stacked), got %d\n%s", n, b)
+	if n := strings.Count(b, `class="gw-pop-sec"`); n != 2 {
+		t.Errorf("want one popover section per rule (2), got %d\n%s", n, b)
 	}
-	if !strings.Contains(b, `class="loc"`) {
-		t.Errorf("time cell should still carry loc")
+	if strings.Index(b, "security/no-private-keys-in-repo</code>") > strings.Index(b, "app-correctness/no-owner-todos</code>") {
+		t.Error("the BLOCK rule must come before the WARN rule")
+	}
+	if strings.Contains(b, "Gateway messages") {
+		t.Error("gateway messages only show when there are no findings")
 	}
 }
 
@@ -247,8 +249,8 @@ func TestFeedHasSearchBox(t *testing.T) {
 	b := rec.Body.String()
 	for _, w := range []string{
 		`id="feed-search"`,
-		`class="gw-searchbox"`,
-		`placeholder="filter feed…"`,
+		`class="gw-input gw-feedsearch"`,
+		`placeholder="Search feed"`,
 		`id="feed-count"`,
 	} {
 		if !strings.Contains(b, w) {
@@ -341,7 +343,7 @@ func TestRenderFeed_showsWhitelistSuppressions(t *testing.T) {
 		"security/no-private-keys-in-repo",
 		"internal/stdlib/testdata/key.pem",
 		"PEM RSA private key",
-		"fnd SUPP",
+		`<span class="gw-cnt">1 suppressed</span>`,
 	} {
 		if !strings.Contains(b, want) {
 			t.Errorf("suppression pill missing %q:\n%s", want, b)
@@ -371,9 +373,9 @@ func TestRenderFeed_tagsLinterFindings(t *testing.T) {
 	renderGwFeed(rec, vm)
 	b := rec.Body.String()
 
-	if strings.Count(b, `class="gw-orig"`) != 1 {
+	if strings.Count(b, `>linter</span>`) != 1 {
 		t.Errorf("want exactly one linter tag (the stdlib frame must not get one), got %d:\n%s",
-			strings.Count(b, `class="gw-orig"`), b)
+			strings.Count(b, `>linter</span>`), b)
 	}
 	if !strings.Contains(b, ">linter<") {
 		t.Errorf("linter tag text missing:\n%s", b)
@@ -401,9 +403,9 @@ func TestRenderFeed_tagsSuppressedLinterHits(t *testing.T) {
 	renderGwFeed(rec, vm)
 	b := rec.Body.String()
 
-	if strings.Count(b, `class="gw-orig"`) != 1 {
-		t.Errorf("want exactly one linter tag on the suppression pills, got %d:\n%s",
-			strings.Count(b, `class="gw-orig"`), b)
+	if strings.Count(b, `>linter</span>`) != 1 {
+		t.Errorf("want exactly one linter tag on the suppressions, got %d:\n%s",
+			strings.Count(b, `>linter</span>`), b)
 	}
 	if !strings.Contains(b, "2 suppressed") {
 		t.Errorf("the list must collapse behind a count, not render one pill each:\n%s", b)
@@ -429,7 +431,7 @@ func TestRenderFeed_marksAddedDisableMarkers(t *testing.T) {
 	if !strings.Contains(b, "2 suppressed") || !strings.Contains(b, "marker added at line 1 (whole file)") {
 		t.Errorf("feed must list the added marker with the whitelist hit:\n%s", b)
 	}
-	if strings.Count(b, `class="gw-orig" title="an appframes:disable marker`) != 1 {
+	if strings.Count(b, `title="an appframes:disable marker`) != 1 {
 		t.Errorf("exactly the marker entry carries the marker tag:\n%s", b)
 	}
 }

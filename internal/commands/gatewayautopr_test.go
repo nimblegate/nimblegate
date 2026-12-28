@@ -209,10 +209,32 @@ func TestAutoPRFilterRepo_NarrowsEveryList(t *testing.T) {
 	if len(d.Repos) != 1 || d.Repos[0].Name != "b" || len(d.ActiveLoops) != 1 || d.ActiveLoops[0].PRNumber != 2 || len(d.RecentActivity) != 1 || d.RecentActivity[0].Repo != "b" {
 		t.Fatalf("filter left other repos: %+v", d)
 	}
-	strip := autoPRTabStrip("dashboard", "b")
+	strip := autoPRTabStrip("dashboard", "b", 2)
 	for _, want := range []string{`href="/auto-pr?repo=b"`, `href="/auto-pr?tab=repos&amp;repo=b"`, `href="/auto-pr?tab=activity&amp;repo=b"`, `href="/auto-pr/config?repo=b"`} {
 		if !strings.Contains(strip, want) {
 			t.Errorf("tab strip missing %s", want)
 		}
+	}
+}
+
+func TestBuildAutoPRView_stepsAndTotals(t *testing.T) {
+	v := buildAutoPRView(autoPRData{
+		Repos: []autoPRRepo{
+			{Name: "a", Last24hSettled: 4, Last24hAttempted: 4},
+			{Name: "b", Last24hSettled: 0, Last24hAttempted: 2, QueueDepth: 2, DeadletterCount: 3, LastError: "403"},
+		},
+		ActiveLoops: []autoPRLoop{{Repo: "a", PRNumber: 12, AttemptCount: 2, MaxAttempts: 5}, {Repo: "b", PRNumber: 88, AttemptCount: 5, MaxAttempts: 5, Exhausted: true}},
+	})
+	if got := strings.Join(v.Loops[0].Steps, ","); got != "done,now,,," {
+		t.Errorf("steps for 2/5 = %q", got)
+	}
+	if v.Settled != 4 || v.Attempted != 6 || v.QueueSum != 2 || v.DeadSum != 3 || v.DeadRepos != "b" || v.Exhausted != 1 {
+		t.Errorf("totals: %+v", v)
+	}
+	if len(v.Failing) != 1 || v.Failing[0].Name != "b" {
+		t.Errorf("failing repos = %+v", v.Failing)
+	}
+	if v.Loops[1].State != "exhausted, needs a person" {
+		t.Errorf("exhausted state = %q", v.Loops[1].State)
 	}
 }

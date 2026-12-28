@@ -53,31 +53,31 @@ func applyCommitLinks(vm *gateway.ViewModel, c *commitLinker) {
 func renderWebLinksTab(policyRoot string, allowEdits bool, csrfToken, saveErr string, saved bool) string {
 	var b strings.Builder
 	links, err := gateway.LoadWebLinks(policyRoot)
-	b.WriteString(`<section class="frame"><h3 class="gw-section-head">Commit links</h3>`)
-	b.WriteString(`<p class="sub">Short commit SHAs on the Feed and Overlaps pages link to the commit on your git host. An <code>https://</code> upstream, or an SSH upstream on github.com, gitlab.com, bitbucket.org or codeberg.org, links on its own. For anything else - typically an SSH upstream to a self-hosted Gitea whose web UI is on another port - add one line per git host: <code>&lt;host&gt; &lt;web-url&gt; [gitlab|bitbucket]</code>. Without a link, clicking a SHA copies it.</p>`)
+	b.WriteString(`<div class="gw-panel gw-ov-gap"><div class="gw-panel-head"><h2>Commit links</h2></div><div class="gw-panel-body gw-stack">`)
+	b.WriteString(`<p class="gw-muted gw-about-p">Short commit SHAs on the Feed and Overlaps pages link to the commit on your git host. An <code>https://</code> upstream, or an SSH upstream on github.com, gitlab.com, bitbucket.org or codeberg.org, links on its own. For anything else - typically an SSH upstream to a self-hosted Gitea whose web UI is on another port - add one line per git host: <code>&lt;host&gt; &lt;web-url&gt; [gitlab|bitbucket]</code>. Without a link, clicking a SHA copies it.</p>`)
 	if err != nil {
-		fmt.Fprintf(&b, `<div class="warn">Could not read weblinks.toml: %s</div>`, html.EscapeString(err.Error()))
+		fmt.Fprintf(&b, `<div class="gw-callout gw-callout-block"><div class="gw-grow">Could not read weblinks.toml: %s</div></div>`, html.EscapeString(err.Error()))
 	}
 	if saveErr != "" {
-		fmt.Fprintf(&b, `<div class="warn" data-weblinks-error="1">%s</div>`, html.EscapeString(saveErr))
+		fmt.Fprintf(&b, `<div class="gw-callout gw-callout-block" data-weblinks-error="1"><div class="gw-grow">%s</div></div>`, html.EscapeString(saveErr))
 	} else if saved {
-		b.WriteString(`<div class="ok" data-weblinks-saved="1">Saved.</div>`)
+		b.WriteString(`<div class="gw-callout gw-callout-ok" data-weblinks-saved="1"><div class="gw-grow">Saved.</div></div>`)
 	}
 	if allowEdits {
-		fmt.Fprintf(&b, `<form class="gw-credform" hx-post="/settings/weblinks" hx-headers='{"X-CSRF-Token":"%s"}' hx-encoding="application/x-www-form-urlencoded">`, html.EscapeString(csrfToken))
-		fmt.Fprintf(&b, `<label>Host mappings<textarea name="hosts" rows="5" placeholder="192.168.1.20 http://192.168.1.20:3000">%s</textarea></label>`, html.EscapeString(links.Lines()))
-		b.WriteString(`<button type="submit">Save</button></form>`)
+		fmt.Fprintf(&b, `<form class="gw-stack" hx-post="/settings/weblinks" hx-headers='{"X-CSRF-Token":"%s"}' hx-encoding="application/x-www-form-urlencoded">`, html.EscapeString(csrfToken))
+		fmt.Fprintf(&b, `<label class="gw-field"><span>Host mappings, one per line</span><textarea class="gw-input gw-nr-area" name="hosts" rows="5" placeholder="192.168.1.20 http://192.168.1.20:3000">%s</textarea></label>`, html.EscapeString(links.Lines()))
+		b.WriteString(`<div><button type="submit" class="gw-btn gw-btn-primary">Save</button></div></form>`)
 	} else {
 		if len(links.Hosts) == 0 {
 			b.WriteString(`<p>No host mappings.</p>`)
 		} else {
-			fmt.Fprintf(&b, `<pre>%s</pre>`, html.EscapeString(links.Lines()))
+			fmt.Fprintf(&b, `<pre class="gw-keypre">%s</pre>`, html.EscapeString(links.Lines()))
 		}
-		b.WriteString(`<p class="sub">Start the dashboard with --allow-edits to change the mappings here.</p>`)
+		b.WriteString(`<p class="gw-faint gw-about-p">Start the dashboard with --allow-edits to change the mappings here.</p>`)
 	}
-	b.WriteString(`</section>`)
+	b.WriteString(`</div></div>`)
 
-	b.WriteString(`<section class="frame"><h3 class="gw-section-head">What each repo links to</h3><table class="fr" id="weblinks-preview"><thead><tr><td class="k">repo</td><td class="k">upstream</td><td class="k">commit link</td></tr></thead><tbody>`)
+	b.WriteString(`<div class="gw-panel gw-ov-gap"><div class="gw-panel-head"><h2>What each repo links to</h2></div><table class="gw-table" id="weblinks-preview"><thead><tr><th>Repo</th><th>Upstream</th><th>Commit link</th></tr></thead><tbody>`)
 	store := gateway.FilePolicyStore{Root: policyRoot}
 	for _, repo := range listGatewayRepos(policyRoot) {
 		up := ""
@@ -85,13 +85,13 @@ func renderWebLinksTab(policyRoot string, allowEdits bool, csrfToken, saveErr st
 			up = p.UpstreamURL
 		}
 		link := gateway.CommitURL(up, "<sha>", links)
-		cell := `<span class="sub">none: click copies the SHA</span>`
+		cell := `<span class="gw-faint">none: click copies the SHA</span>`
 		if link != "" {
 			cell = `<code>` + html.EscapeString(link) + `</code>`
 		}
-		fmt.Fprintf(&b, `<tr><td class="k">%s</td><td><code>%s</code></td><td>%s</td></tr>`, html.EscapeString(repo), html.EscapeString(redactURL(up)), cell)
+		fmt.Fprintf(&b, `<tr><td class="gw-name">%s</td><td><code>%s</code></td><td>%s</td></tr>`, html.EscapeString(repo), html.EscapeString(redactURL(up)), cell)
 	}
-	b.WriteString(`</tbody></table></section>`)
+	b.WriteString(`</tbody></table></div>`)
 	return b.String()
 }
 

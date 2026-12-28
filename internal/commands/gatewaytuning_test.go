@@ -192,7 +192,7 @@ func TestPolicyPage_repoPicker(t *testing.T) {
 	// Compact repo picker replaces the old edit-repo form.
 	body := renderPolicyBody(t, root, "demo", policyPageOpts{AllowEdits: true, CSRFToken: "tok", Repos: []string{"demo", "other"}})
 	for _, want := range []string{
-		`<select name="repo"`,
+		`<select class="gw-input gw-ctxbar-repo" name="repo"`,
 		`value="demo"`,
 		`value="other"`,
 		"Manage repos",
@@ -222,7 +222,7 @@ func TestPolicyPage_frameSelectionGatedOnRepo(t *testing.T) {
 	rec := httptest.NewRecorder()
 	renderPolicyPage(rec, vm, policyPageOpts{AllowEdits: true, Repos: []string{"demo"}})
 	body := rec.Body.String()
-	if !strings.Contains(body, "gw-policy-empty") {
+	if !strings.Contains(body, "Pick a repo above") {
 		t.Error("expected empty-state placeholder when no repo selected")
 	}
 	if strings.Contains(body, `hx-post="/policy/frames/toggle"`) {
@@ -346,7 +346,7 @@ func TestPolicyPage_JustRegisteredNoticeAppears(t *testing.T) {
 	if !strings.Contains(body, "myrepo") {
 		t.Error("just-registered banner should contain the repo name")
 	}
-	if !strings.Contains(body, "gw-justregistered") {
+	if !strings.Contains(body, "gw-callout gw-callout-ok") {
 		t.Error("just-registered banner class missing")
 	}
 	// Banner must not appear when JustRegistered is empty.
@@ -468,11 +468,12 @@ func TestRenderPolicyPage_HasKitChipsRow(t *testing.T) {
 	}
 	html := buf.String()
 	for _, want := range []string{
-		`id="gw-policy-kits-row"`,
+		`<div class="gw-kits" id="gw-policy-kits">`,
 		`data-applied-kit="core"`,
-		`Apply Web app`,
+		`<b>Web app</b>`,
+		`Preview and apply`,
 		`action="/policy/kits/preview"`,
-		`gw-kit-count`, // count badge inside each pill
+		`<span class="gw-spacer"></span><span class="gw-faint">`, // enabled/total on each card
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("missing %q in rendered HTML", want)
@@ -498,8 +499,10 @@ func TestRenderPolicyPage_HasGroupsRow(t *testing.T) {
 	}
 	html := buf.String()
 	for _, want := range []string{
-		`id="gw-policy-groups-row"`,
+		`<tr class="gw-ft-grp">`,
+		`id="gw-grpn-`,
 		`data-applied-category=`,
+		`hx-post="/policy/category/clear"`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("missing %q in rendered HTML", want)
@@ -1070,14 +1073,14 @@ func TestToggleFrame_EmitsOOBSwap(t *testing.T) {
 	if !strings.Contains(resp, `hx-swap-oob="outerHTML"`) {
 		t.Error("toggleFrame response must contain hx-swap-oob=\"outerHTML\"")
 	}
-	if !strings.Contains(resp, `id="gw-policy-kits-row"`) {
-		t.Error("toggleFrame response must contain div with id=\"gw-policy-kits-row\"")
+	if !strings.Contains(resp, `id="gw-policy-kits" hx-swap-oob="outerHTML"`) {
+		t.Error("toggleFrame response must swap the kit cards out of band")
 	}
-	if !strings.Contains(resp, `id="gw-policy-groups-row"`) {
-		t.Error("toggleFrame response must contain div with id=\"gw-policy-groups-row\"")
+	if !strings.Contains(resp, `hx-swap-oob="outerHTML">`) || !strings.Contains(resp, `id="gw-grpn-`) {
+		t.Error("toggleFrame response must swap each group's count out of band")
 	}
-	if !strings.Contains(resp, `id="gw-policy-total-row"`) {
-		t.Error("toggleFrame response must contain div with id=\"gw-policy-total-row\"")
+	if !strings.Contains(resp, `id="gw-tabn-frames" hx-swap-oob="outerHTML"`) {
+		t.Error("toggleFrame response must swap the Frames tab count out of band")
 	}
 }
 
@@ -1090,14 +1093,14 @@ func TestPolicyPage_CustomLintersHasSectionHead(t *testing.T) {
 		ActiveTab:  "linters",
 		Authoring:  `<p>my-check</p>`,
 	})
-	if !strings.Contains(body, `<h3 class="gw-section-head">Custom linters</h3>`) {
-		t.Error("Custom linters must have h3.gw-section-head heading")
+	if !strings.Contains(body, `<div class="gw-sec-head"><h2>Custom linters</h2>`) {
+		t.Error("Custom linters must have its section heading")
 	}
 	// Must NOT be inside a <details> wrapper.
 	if strings.Contains(body, `<details><summary>Custom linters</summary>`) {
 		t.Error("Custom linters must NOT be inside a <details><summary> wrapper")
 	}
-	if !strings.Contains(body, "Regex-based rules you authored") {
+	if !strings.Contains(body, "regex rules you write") {
 		t.Error("Custom linters section must include description paragraph")
 	}
 }
@@ -1134,8 +1137,8 @@ func TestPolicyPage_WhitelistPanelRenders(t *testing.T) {
 		ActiveTab:  "whitelist",
 		PolicyRoot: root,
 	})
-	if !strings.Contains(body, `Whitelist (1)`) {
-		t.Error("Whitelist panel heading missing: want 'Whitelist (1)'")
+	if !strings.Contains(body, `<h2>Whitelist</h2><span class="gw-cnt">1</span>`) {
+		t.Error("Whitelist panel heading missing: want the heading with count 1")
 	}
 	if !strings.Contains(body, "security/no-hardcoded-credentials") {
 		t.Error("Whitelist panel missing frame ID")
@@ -1180,7 +1183,7 @@ func TestPolicyPage_WhitelistPanelReadOnly(t *testing.T) {
 		t.Error("Whitelist panel must NOT show Remove button when AllowEdits=false")
 	}
 	// Panel still shows in read-only mode.
-	if !strings.Contains(body, `Whitelist (1)`) {
+	if !strings.Contains(body, `<h2>Whitelist</h2><span class="gw-cnt">1</span>`) {
 		t.Error("Whitelist panel must still be visible in read-only mode")
 	}
 }
@@ -1195,7 +1198,7 @@ func TestPolicyPage_TrailerSectionHeads(t *testing.T) {
 		PolicyRoot: root,
 		Authoring:  `<p>check</p>`,
 	})
-	if !strings.Contains(body, `<h3 class="gw-section-head">Custom linters</h3>`) {
+	if !strings.Contains(body, `<div class="gw-sec-head"><h2>Custom linters</h2>`) {
 		t.Error("Custom linters section head missing")
 	}
 	// Credential and archive sections must not appear on /policy.
@@ -1207,7 +1210,9 @@ func TestPolicyPage_TrailerSectionHeads(t *testing.T) {
 	}
 }
 
-func TestPolicyPage_ActiveRepoSectionHasPickerAndSummary(t *testing.T) {
+// The context bar answers "which repo, in which mode" above the tabs; the
+// old Active repo box and enabled-frames fold-out are gone.
+func TestPolicyPage_contextBar(t *testing.T) {
 	root := t.TempDir()
 	body := renderPolicyBody(t, root, "demo", policyPageOpts{
 		AllowEdits: true,
@@ -1215,17 +1220,24 @@ func TestPolicyPage_ActiveRepoSectionHasPickerAndSummary(t *testing.T) {
 		Repos:      []string{"demo"},
 		PolicyRoot: root,
 	})
-	if !strings.Contains(body, `<h3 class="gw-section-head">Active repo</h3>`) {
-		t.Error("Active repo section head missing")
+	for _, want := range []string{
+		`<div class="gw-ctxbar"><span class="gw-ctxbar-lbl">Repo</span><select class="gw-input gw-ctxbar-repo" name="repo"`,
+		`<nav class="gw-tabs gw-policy-tabs">`,
+		`>Frames <span class="gw-faint" id="gw-tabn-frames">`,
+		`&amp;tab=estimates"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("policy page missing %q", want)
+		}
 	}
-	if !strings.Contains(body, `<select name="repo"`) {
-		t.Error("repo picker missing from Active repo section")
+	for _, gone := range []string{"Active repo</h3>", "Currently enabled frames", `id="repo-header"`} {
+		if strings.Contains(body, gone) {
+			t.Errorf("policy page still has %q", gone)
+		}
 	}
-	if !strings.Contains(body, `Selected: <strong>demo</strong>`) {
-		t.Error("Selected repo line missing from Active repo section")
-	}
-	if !strings.Contains(body, `Currently enabled frames`) {
-		t.Error("Currently enabled frames summary missing from Active repo section")
+	ro := renderPolicyBody(t, root, "demo", policyPageOpts{Repos: []string{"demo"}, PolicyRoot: root})
+	if strings.Contains(ro, "tab=estimates") {
+		t.Error("the Time estimates tab is edit-only")
 	}
 }
 
@@ -1235,7 +1247,7 @@ func TestPolicyPage_NoActiveRepoEmptyState(t *testing.T) {
 	rec := httptest.NewRecorder()
 	renderPolicyPage(rec, vm, policyPageOpts{AllowEdits: true, Repos: nil})
 	body := rec.Body.String()
-	if !strings.Contains(body, "No repo selected") {
+	if !strings.Contains(body, "No repos registered yet") {
 		t.Error("empty-state message missing when no repo and no repos registered")
 	}
 	if strings.Contains(body, `hx-post="/policy/frames/toggle"`) {
@@ -1251,8 +1263,8 @@ func TestPolicyPage_NoMoreTimeEstimatesSection(t *testing.T) {
 		Repos:      []string{"demo"},
 		PolicyRoot: root,
 	})
-	if strings.Contains(body, "Time estimates") || strings.Contains(body, "time-prevented estimates") {
-		t.Error("Time estimates section must not appear on /policy")
+	if strings.Contains(body, "Time-prevented estimates") || strings.Contains(body, "/policy/repo/time-estimates") {
+		t.Error("the time-estimates editor belongs on its own tab, not the Frames tab")
 	}
 }
 
@@ -1281,22 +1293,83 @@ func TestRenderFrameRowEscapesOutput(t *testing.T) {
 func TestPolicyPage_timeEstimatesEditor(t *testing.T) {
 	root := t.TempDir()
 	body := renderPolicyBody(t, root, "demo", policyPageOpts{
-		AllowEdits: true, CSRFToken: "tok", Repos: []string{"demo"}, PolicyRoot: root,
+		AllowEdits: true, CSRFToken: "tok", Repos: []string{"demo"}, PolicyRoot: root, ActiveTab: "estimates",
 	})
 	if !strings.Contains(body, "Time-prevented estimates") {
 		t.Error("time-estimates editor heading missing on /policy")
 	}
 	if !strings.Contains(body, `name="tier-1"`) || !strings.Contains(body, `name="tier-6"`) {
-		t.Errorf("tier inputs missing (grid present: %v)", strings.Contains(body, "gw-te-grid"))
+		t.Errorf("tier inputs missing (grid present: %v)", strings.Contains(body, "gw-te2"))
 	}
 	if !strings.Contains(body, `/policy/repo/time-estimates`) {
 		t.Error("editor form must POST to the existing handler")
 	}
 
 	ro := renderPolicyBody(t, root, "demo", policyPageOpts{
-		AllowEdits: false, Repos: []string{"demo"}, PolicyRoot: root,
+		AllowEdits: false, Repos: []string{"demo"}, PolicyRoot: root, ActiveTab: "estimates",
 	})
 	if strings.Contains(ro, "Time-prevented estimates") {
 		t.Error("editor must not render without --allow-edits")
+	}
+}
+
+// The Policy frames table offers a severity selector on an editable dashboard,
+// shows the repo's override (not the frame's own severity), and a read-only
+// dashboard gets pills only.
+func TestPolicyFramesTable_severitySelector(t *testing.T) {
+	root := t.TempDir()
+	on, off := "security/no-private-keys-in-repo", "git/no-bypass-pre-commit"
+	if err := (gateway.FramePolicy{Enabled: []string{on}, Severity: map[string]string{on: "WARN"}}).Save(root, "demo"); err != nil {
+		t.Fatal(err)
+	}
+	_ = (gateway.FilePolicyStore{Root: root}).Save(gateway.Policy{Repo: "demo", UpstreamURL: "u", Enabled: true})
+	vm := buildPolicyView(root, "demo", []string{on})
+	var got, gotOff policyFrameRef
+	for _, c := range vm.Categories {
+		walkPolicyFrames(c, func(f policyFrameRef) {
+			if f.ID == on {
+				got = f
+			}
+			if f.ID == off {
+				gotOff = f
+			}
+		})
+	}
+	if got.Severity != "WARN" || got.Default != "BLOCK" {
+		t.Fatalf("override not shown: %+v", got)
+	}
+	cell := frameSeverityCell(vm, got)
+	if !strings.Contains(cell, `hx-post="/policy/severity"`) || !strings.Contains(cell, `<option value="WARN" selected>`) || !strings.Contains(cell, "gw-ft-sev-ov") || strings.Contains(cell, " disabled") {
+		t.Errorf("enabled frame cell: %s", cell)
+	}
+	if c := frameSeverityCell(vm, gotOff); !strings.Contains(c, " disabled") {
+		t.Errorf("off frame selector should be disabled: %s", c)
+	}
+	vm.ReadOnly = true
+	if c := frameSeverityCell(vm, got); strings.Contains(c, "<select") || !strings.Contains(c, ">WARN</span>") || !strings.Contains(c, "override") {
+		t.Errorf("read-only cell: %s", c)
+	}
+	// An unknown frame ID cannot gain an override, even under an enabled pattern.
+	_ = (gateway.FramePolicy{Enabled: []string{"security/*"}}).Save(root, "demo")
+	h := policyHandlers{policyRoot: root, token: "tok"}
+	rec := httptest.NewRecorder()
+	h.severity(rec, postReq("/policy/severity", url.Values{"repo": {"demo"}, "frame": {"security/not-a-frame"}, "severity": {"WARN"}}, "tok", "same-origin"))
+	if rec.Code != 400 {
+		t.Errorf("unknown frame under a pattern: want 400, got %d", rec.Code)
+	}
+}
+
+func walkPolicyFrames(c policyCategory, fn func(policyFrameRef)) {
+	var sub func(s policySubcategory)
+	sub = func(s policySubcategory) {
+		for _, f := range s.Frames {
+			fn(f)
+		}
+		for _, ch := range s.Children {
+			sub(ch)
+		}
+	}
+	for _, s := range c.Subcategories {
+		sub(s)
 	}
 }

@@ -94,3 +94,15 @@ func TestAppendEvent_fileIsJSONL(t *testing.T) {
 		t.Fatalf("want 2 lines got %d: %q", len(lines), b)
 	}
 }
+
+// An empty policy root drops the event instead of writing into the process's
+// working directory.
+func TestAppendEvent_emptyRootWritesNothing(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := AppendEvent("", Event{Event: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(EventsFile); err == nil {
+		t.Errorf("AppendEvent(\"\") wrote %s into the working directory", EventsFile)
+	}
+}

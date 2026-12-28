@@ -28,6 +28,9 @@ type Event struct {
 // file if needed. O_APPEND writes of one JSON-encoded line are atomic on Linux
 // for buffers <= PIPE_BUF - events are well under that, so no flock needed.
 func AppendEvent(policyRoot string, e Event) (err error) {
+	if policyRoot == "" {
+		return nil
+	}
 	if e.Timestamp.IsZero() {
 		e.Timestamp = time.Now().UTC()
 	}

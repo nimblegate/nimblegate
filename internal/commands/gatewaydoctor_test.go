@@ -27,7 +27,7 @@ func TestRenderHealthDiagnostics(t *testing.T) {
 	if !strings.Contains(html, "Diagnostics") {
 		t.Fatalf("diagnostics body missing header: %s", html)
 	}
-	if !strings.Contains(html, `class="gw-doc-fail"`) {
+	if !strings.Contains(html, `class="gw-hcheck gw-hcheck-fail"`) {
 		t.Fatalf("expected a FAIL line (seed repo has no gated refs): %s", html)
 	}
 	if !strings.Contains(html, "Connect a dev machine") {
@@ -38,7 +38,7 @@ func TestRenderHealthDiagnostics(t *testing.T) {
 	}
 
 	strip := healthTabStrip("diagnostics", "")
-	if !strings.Contains(strip, `autopr-tab active">Diagnostics`) {
+	if !strings.Contains(strip, `class="active">Diagnostics`) {
 		t.Fatalf("diagnostics tab not marked active: %s", strip)
 	}
 }

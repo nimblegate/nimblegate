@@ -4,7 +4,6 @@ package commands
 
 import (
 	"bytes"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -57,10 +56,7 @@ func TestLinterDeleteConfirm_renderedMarkupShape(t *testing.T) {
 func TestLinterDeleteConfirm_compactCSSRulePresent(t *testing.T) {
 	vm := authoringVM{Repo: "demo", AllowEdits: true, Starters: LinterStarters}
 	_ = vm
-	// Render via the page shell rather than the form directly so we get the
-	// <style> blocks too. Use any handler that goes through renderGwShell -
-	// renderAuthoringSection itself only produces the section markup.
-	body := gwShellCSS()
+	body := string(gwStylesheet)
 	for _, want := range []string{
 		`.wlconfirm.gw-lint-confirm`,
 		`inline-flex`,
@@ -70,15 +66,6 @@ func TestLinterDeleteConfirm_compactCSSRulePresent(t *testing.T) {
 			t.Errorf("page CSS missing scoped rule %q", want)
 		}
 	}
-}
-
-// gwShellCSS returns the CSS payload the dashboard ships. Mirrors what
-// renderGwShell embeds; here we just need any sentinel snippet that
-// proves the rules are wired.
-func gwShellCSS() string {
-	rec := httptest.NewRecorder()
-	renderGwShell(rec, gwLayout{Title: "x", Content: ""})
-	return rec.Body.String()
 }
 
 // Sanity guard: the empty LinterPolicy type assertion compiles, mirroring

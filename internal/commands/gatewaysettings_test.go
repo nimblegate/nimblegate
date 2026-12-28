@@ -14,11 +14,11 @@ func TestSettingsPage_SystemTabDefault(t *testing.T) {
 	b := rec.Body.String()
 	for _, want := range []string{
 		`class="gw-rail"`,
-		`href="/settings" class="gw-railitem gw-bottom active"`,
+		`href="/settings" class="gw-railitem active"`,
 		// Tab strip with System active by default.
-		`href="/settings?tab=system" class="autopr-tab active">System</a>`,
-		`href="/settings?tab=display" class="autopr-tab">Display</a>`,
-		`href="/settings?tab=about" class="autopr-tab">About</a>`,
+		`href="/settings?tab=system" class="active">System</a>`,
+		`href="/settings?tab=display">Display</a>`,
+		`href="/settings?tab=about">About</a>`,
 		// System info content present.
 		`>System info<`, `>Install type<`, `>Policy root<`, `>Auth mode<`,
 		`>/etc/nimblegate-gateway/repos<`, `single-admin login`,
@@ -43,7 +43,7 @@ func TestSettingsPage_DisplayTab(t *testing.T) {
 	serveSettings("/etc/nimblegate-gateway/repos", "/srv/gateway/repos", "setup-token", false, "")(rec, httptest.NewRequest("GET", "/settings?tab=display", nil))
 	b := rec.Body.String()
 	for _, want := range []string{
-		`href="/settings?tab=display" class="autopr-tab active">Display</a>`,
+		`href="/settings?tab=display" class="active">Display</a>`,
 		`data-setting="gwrail"`, `data-setting="gwfeedinterval"`,
 		`value="expanded"`, `value="collapsed"`,
 		`value="0">Off`, `value="5">every 5s`,
@@ -65,7 +65,7 @@ func TestSettingsPage_AboutTab(t *testing.T) {
 	serveSettings("/etc/nimblegate-gateway/repos", "/srv/gateway/repos", "setup-token", false, "")(rec, httptest.NewRequest("GET", "/settings?tab=about", nil))
 	b := rec.Body.String()
 	for _, want := range []string{
-		`href="/settings?tab=about" class="autopr-tab active">About</a>`,
+		`href="/settings?tab=about" class="active">About</a>`,
 		`>License<`, `AGPL-3.0-only`, `>Source code</a>`,
 		`>Project<`,
 		`github.com/nimblegate/nimblegate`,

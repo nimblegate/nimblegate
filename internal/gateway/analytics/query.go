@@ -120,6 +120,54 @@ func Stats(d *DB, q StatsQuery) (StatsResult, error) {
 	return res, frows.Err()
 }
 
+// PushTime is one decision's time and outcome, for charts over time.
+type PushTime struct {
+	Time   time.Time
+	Accept bool
+}
+
+// PushTimes returns every decision matching q, oldest first. Callers bucket
+// them in Go so days and hours follow the gateway's local time zone.
+func PushTimes(d *DB, q StatsQuery) ([]PushTime, error) {
+	where, args := whereClause(q, "")
+	rows, err := d.sql.Query(`SELECT ts, accept FROM decisions`+where+` ORDER BY ts`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []PushTime
+	for rows.Next() {
+		var ts int64
+		var accept int
+		if err := rows.Scan(&ts, &accept); err != nil {
+			return nil, err
+		}
+		out = append(out, PushTime{Time: time.Unix(ts, 0), Accept: accept == 1})
+	}
+	return out, rows.Err()
+}
+
+// FrameCounts returns how many findings each frame produced on the decisions
+// matching q, any severity.
+func FrameCounts(d *DB, q StatsQuery) (map[string]int, error) {
+	where, args := whereClause(q, "d.")
+	rows, err := d.sql.Query(`SELECT f.frame_id, COUNT(*) FROM findings f JOIN decisions d ON d.id = f.decision_id`+where+` GROUP BY f.frame_id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var id string
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
+}
+
 // PreventedStat is one frame's blocking-severity (BLOCK/ERROR) finding counts,
 // split by whether the parent push was rejected (actually prevented) or
 // accepted (modeled would-have - only arises in observe mode, where a blocking
