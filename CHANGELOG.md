@@ -5,6 +5,55 @@ All notable changes to nimblegate will be documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - 2026-12-28
+
+A new dashboard. Every page is rebuilt on one set of components and one
+stylesheet (`/static/gw.css`); the gate, relay and policy files are unchanged,
+so upgrading is a binary or image swap. Bookmarks to `/` now open the
+Overview; the push feed is at `/feed`.
+
+### Added
+
+- Overview home page: what needs attention, pushes today, relay and doctor
+  status, the five most recently pushed repos, the last pushes with links to
+  their commits, charts, open auto-PR loops, disk use and a live clock in the
+  configured timezone.
+- Left rail grouped into Configure and Insight, with a repo count and a Health
+  badge that counts open problems; on a phone it becomes a menu.
+- Policy: per-repo severity selector for every enabled frame in the frames
+  table (BLOCK, WARN or INFO), written to the repo's `appframes.toml`, logged
+  as a `frame-severity` event and reflected in the Next push counts at once.
+  Overridden frames are marked, and their tooltip names the frame's own
+  severity.
+- Policy: one frames table with toggles and hits over 30 days, kit cards with
+  enabled counts, a context bar with the repo's mode and Next push counts, and
+  tabs with counts.
+- Feed: fixed columns (time, repo and branch, commit, BLOCK, WARN, findings,
+  PR comment, decision), search across every row, severity chips, and a
+  details popover for findings, suppressions, fix loops and overlaps. The
+  5-second refresh holds while a popover is open.
+- Health: checks, tiles, meters and a notification queue table; a filesystem
+  error during scan-folder cleanup is named as such, with the `e2fsck` hint,
+  and counted in the rail badge.
+- SSH key add and remove events are logged with the key fingerprint.
+
+### Changed
+
+- Repos as cards with their facts, a `···` menu for rarely used actions
+  (sync, observe/enforce, archive), a toolbar and a filter.
+- Stats, Auto-PR, Events, SSH keys, Settings, Reports, Overlaps, Frames and
+  Health rebuilt on the shared components; the in-app help for every page
+  describes the new layout.
+- Thin theme scrollbars, wider page margins, content capped at 1600px. Tables
+  scroll inside their panels and header rows wrap, so a narrow screen never
+  widens the page.
+
+### Fixed
+
+- Feed showed dropped and unknown PR comments as "queued"; they now show as
+  dropped and unknown.
+- Stats tab link URLs are escaped.
+
 ## [0.8.3] - 2026-12-22
 
 **Upgrading a bare-metal install:** copy the new
