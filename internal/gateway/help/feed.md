@@ -1,36 +1,32 @@
 # Feed
 
-Live decision stream: one row per push the gateway has handled. The table has four columns: **time**, **location** (repo + ref + SHA), **status** (decision + notification + findings + loop), and a narrow **reset** column for active-loop controls.
+Every push the gateway judged, newest first, one row per push, grouped by day. The columns: **time**, **repo / branch**, **commit**, **BLOCK** and **WARN** counts, **findings**, **PR comment** and **decision** (accept, reject, or observed for a repo in observe mode).
 
-## Key actions
+## Filtering
 
-- **Filter by repo**: use the repo dropdown at the top right; all-repos shows everything.
-- **Click a row**: expands to the full finding list with file:line + rule ID + reason for each fired frame.
-- **Watch live**: the feed refreshes automatically (interval set in [Settings → Display](/settings?tab=display)); new pushes appear at the top.
+- **Repo**: the drop-down in the filter bar (or the repo selector at the top) narrows to one repo.
+- **only rejects** and **last 100** narrow what is loaded.
+- **Search** filters the loaded rows as you type, matching anything in the row, its details included.
+- **BLOCK / WARN / INFO / clean** chips show or hide rows by their worst finding.
+- The feed refreshes itself (every 5 s by default, set in [Settings → Display](/settings?tab=display)), and holds while a details popover is open. Day grouping can be switched off there too.
 
-## Status-column elements
+## Reading a row
 
-The status cell stacks information vertically. Each push always shows the decision; the rest are conditional.
-
-- **:icon-accept: accept / :icon-reject: REJECT**: top-line outcome.
-- **Notification chip**: appears when the notification rail was engaged. :icon-notif: delivered / :icon-pending: queued / :icon-warn: deadlettered / dropped (superseded by a clean push before delivery) / unknown (left the queue with no recorded outcome). Hover for the message.
-- **Findings list**: one pill per fired frame: `BLOCK security/no-private-keys-in-repo`. Click any pill to expand its reason. The pill color matches severity.
-- **linter tag**: a small outlined `linter` tag beside a finding means the verdict came from a linter configured in this gateway's policy, not from a stdlib frame. It matters because configured linters are namespaced under `app-correctness/` alongside real catalog frames, so the ID alone cannot tell them apart - and a linter has no frame documentation and stops existing the moment the config drops it, which is what makes a stale whitelist entry naming one reject every push. The tag is stamped when the push is judged, so old rows stay accurate after a linter is removed. It appears on suppressed pills too - on a repo whose corpora are broadly whitelisted, a linter's hits may never survive as findings, and that is exactly where knowing the source matters.
-- **N suppressed pill**: the hits the gateway whitelist exempted on this push, collapsed behind a count so a repo with broadly whitelisted corpora does not stretch the row. Click it for the list: severity, frame, file and matched label per entry. It is drawn outside the BLOCK/WARN geometry, dashed and muted, because it did not affect the decision - the push was judged as if these hits never fired. The operator's reason for the exemption lives in the whitelist itself, on the repo's Policy page. Suppressions are recorded on every push, so a whitelist entry can never quietly stop mattering.
-- **:icon-loop: N/M @bot pill**: appears when this push opened or continued a fix-loop on the upstream PR. The pill mirrors the BLOCK/WARN geometry so the row stays compact; `N` is the current attempt, `M` is the configured max.
-- **commit SHA chip** (next to the branch): opens the commit on your git host in a new tab, or copies the full SHA on click when no web address is known. Set that up under [Settings → Commit links](/settings?tab=links).
-- **overlap pill**: this accepted push changes files that another open branch also changes. Hover for which branches and how many files; click to open [Overlaps](/overlaps). Enforce-mode repos only, operator-side only.
-- **no PR comment: notifications off [Enable]**: appears on a rejected push for a repo that has an upstream but the notification rail switched off, so no PR comment was posted. The default is off, so this is the reminder that the auto-PR loop won't fire until you enable it; the link opens the per-repo config. Operator-side only - the agent that pushed never sees it.
-
-## Reset column
-
-When a row has an active or exhausted loop and the dashboard runs with `--allow-edits`, the rightmost column shows a small **Reset** button. Clicking it confirms then deletes the per-PR state file. The next push to that PR starts fresh at attempt 1/N with the default bot. It does **not** clear notifications already sent to the upstream.
+- **Commit**: the short SHA opens the commit on your git host in a new tab, or copies the full SHA when no web address is known. Set that up under [Settings → Commit links](/settings?tab=links).
+- **BLOCK / WARN counts and findings**: click any of them for the details popover: every finding grouped by severity and frame, with file:line and the reason.
+- **linter tag**: the finding came from a linter configured in this gateway's policy, not a stdlib frame. Configured linters share the `app-correctness/` namespace with real frames, have no frame page, and stop existing when the config drops them - which is why a stale whitelist entry naming one can reject every push. The tag is stamped when the push is judged, so old rows stay accurate.
+- **suppressed**: hits that did not affect the decision, listed in the popover: **whitelist** (exempted by the gateway whitelist; the reason lives on the repo's [Policy](/policy) page) or **marker** (an `appframes:disable` marker this push added - the pusher switched the rule off there). A push with only suppressed hits shows "N suppressed" in the findings column.
+- **loop N/M**: this push opened or continued a fix-loop on the upstream PR; N is the attempt, M the limit. The popover says which bot it waits for, or that the loop gave up, and with `--allow-edits` has **Reset loop**: it deletes the per-PR state, so the next push to that PR starts at attempt 1. It does not remove comments already posted.
+- **overlap**: this accepted push changes files another open branch also changes. Hover for which; click for [Overlaps](/overlaps). Enforce-mode repos only, never shown to the pusher.
+- **PR comment**: what happened to the comment for a rejected push - **PR comment** (posted), **queued** (waiting, for example in a loop's comment pause), **failed** (gave up; see [Auto-PR](/auto-pr) for the error and Retry now), **dropped** (a later update replaced it before it was posted, for example a clean push closing the loop) or **unknown** (left the queue with no recorded outcome). Hover for the detail.
+- **No PR comment**: in the popover of a rejected push for a repo whose notifications are off; **Enable** opens its configuration. The default is off, so this is the reminder that the auto-PR loop will not fire until you enable it.
 
 ## Common gotchas
 
-- Findings show against the policy as-of when the push started; later policy changes don't backfill the row.
-- The Reset button is only useful when a loop is wedged; most loops drain on their own as the agent fixes and re-pushes.
-- Notification chip absence ≠ the rail is off. Pushes that landed before the rail was enabled won't have it; only newly-rejected pushes get the chip.
+- Findings show the policy as it was when the push arrived; later policy changes do not rewrite old rows.
+- **Reset loop** only helps a wedged loop; most loops end on their own when the agent fixes and pushes again.
+- No PR comment pill does not mean notifications are off: pushes from before the rail was enabled, and accepted pushes, have none.
+- On a narrow screen the column headings, commit and counts are hidden; findings and the PR comment move to their own lines, and the details popover still has everything.
 
 For depth: [How it works](https://nimblegate.com/docs/getting-started#the-mental-model) · [Notifications and Auto-PR](https://nimblegate.com/docs/notifications).
 
@@ -50,7 +46,7 @@ interval (`[maintenance]` in `<policy-root>/gateway.toml`, weekly by default):
 
 Unreadable log lines are never dropped by trimming.
 
-To keep a permanent copy, use **Export JSONL** (faithful to the on-disk format)
+To keep a permanent copy, use **JSONL** (faithful to the on-disk format)
 or **Export CSV** (spreadsheet-friendly) in the filter bar. Export before lowering
 `reject_retention` if you want an archive of older rejects.
 The export follows the repo and **only rejects** filters and covers all time;

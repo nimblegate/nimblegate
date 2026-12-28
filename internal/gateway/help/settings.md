@@ -4,17 +4,18 @@ The tab strip splits Settings into four views. **System** (default) is read-only
 
 ## System
 
-Read-only snapshot of this install:
+Read-only snapshot of this install, for filing an issue or comparing two installs:
 
-- **Install type**: `container (nimblegate image)` if s6-overlay is present, `container (Docker)` for a generic container, or `bare metal` for a host install. Detected by probing `/etc/s6-overlay`, `/.dockerenv`, `/proc/1/cgroup`, and the systemd unit.
-- **Build**: short commit SHA + build date stamped at compile time via `runtime/debug.ReadBuildInfo()`. Use this to confirm the running binary matches what you deployed.
-- **Policy root / repos root / SSH keys file**: the paths the dashboard reads/writes. Useful when triaging permission errors.
-- **Auth mode**: `setup-token` (single-admin bcrypt sessions) or `off` (reverse-proxy fronts auth).
-- **Started / uptime**: process start time + how long it's been running.
+- **Install type**: `container (nimblegate image)` if s6-overlay is present, `container (Docker)` for a generic container, or `bare metal (or unknown)` for a host install.
+- **Version, Build date, VCS, Go version**: stamped into the binary at build time. Use **Version** to confirm the running binary is the one you deployed.
+- **OS / arch, Hostname, Uptime**: the machine and how long this dashboard process has run.
+- **Policy root, Repos root, Registered repos**: the paths the dashboard reads and writes, and how many repos it found. Useful when triaging "0 repos" or permission errors.
+- **Auth mode**: the admin login (`setup-token`) or disabled (front it with an authenticating reverse proxy, or trusted LAN only).
+- **Edit controls**: whether the dashboard runs with `--allow-edits`. Without it every page is read-only.
 
 ## Commit links
 
-Short commit SHAs on the [Feed](/feed) and [Overlaps](/overlaps) pages link to the commit on your git host when the dashboard can work out its web address:
+Short commit SHAs on the [Overview](/), [Feed](/feed) and [Overlaps](/overlaps) pages link to the commit on your git host when the dashboard can work out its web address:
 
 - An `https://` upstream links on its own address (GitHub, Gitea, Forgejo, GitLab, Bitbucket).
 - An SSH upstream links on its own only for github.com, gitlab.com, bitbucket.org and codeberg.org.
@@ -28,7 +29,7 @@ Browser-only preferences. All values live in `localStorage`; nothing here syncs 
 
 - **Sidebar starts**: left nav rail opens **expanded** or **collapsed** by default.
 - **Feed auto-refresh**: how often [Feed](/feed) polls for new pushes: **Off**, **every 5s**, **every 15s**, or **every 30s**.
-- **Timestamp timezone**: show times in your **Local** timezone or in **Server (UTC)**. Affects feed + events + stats.
+- **Timestamp timezone**: show times in your **Local** timezone or in **Server (UTC)**. Affects the Overview clock, Feed, Events and Stats.
 - **Timestamp color**: per-day tint on timestamps **On** or **Off**.
 - **Day grouping**: group feed / events rows by day with date headers, **On** or **Off**.
 

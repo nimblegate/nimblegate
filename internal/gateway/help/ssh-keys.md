@@ -4,9 +4,11 @@ Authorized public keys for the gateway. Every `git push` against the gateway run
 
 ## Key actions
 
-- **Add a key**: paste the public key (one line, `ssh-ed25519 AAAA... user@host`). It's stored mode 0600 in the container's ssh volume.
-- **Delete a key**: removes it from `authorized_keys`; immediate, no grace period. Active sessions stay connected; new pushes need a different key.
-- **Name a key**: the comment at the end of the key line (`user@host`) shows in the list here, so you can tell keys apart. Pushes are not attributed to a key: the audit log and [Events](/events) do not record which key pushed (sshd's own log does). One key per agent still lets you revoke a single agent's access without touching the others.
+- **Add a key**: paste the public key (one line, `ssh-ed25519 AAAA... name@host`) under **Add a public key** and click **Authorize key**. sshd reads the key file directly, so it works at once.
+- **Remove a key**: the **Remove** button in the key table (type, SHA256 fingerprint, comment). Immediate, no grace period; sessions already connected stay connected.
+- **Tell keys apart**: the comment at the end of the key line (`name@host`) shows in the table. Pushes are not attributed to a key in the audit log (sshd's own log has that), but adding or removing a key is recorded in [Events](/events) with its fingerprint. One key per agent lets you revoke a single agent's access without touching the others.
+- **Repo access (scoped)**: only on a dashboard run with `--scoped-access`. Each key reaches only the repos granted to it, and a key with no grant reaches nothing. **Grant** picks a key, a repo and **write** (push and fetch) or **read** (fetch); **Revoke** removes a grant.
+- Without `--allow-edits` the page is read-only: the list and the warnings, no forms or buttons.
 
 ## Post-quantum
 
