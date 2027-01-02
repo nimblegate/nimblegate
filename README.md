@@ -70,6 +70,11 @@ TLS or a fresh VPS: **[full setup guide](https://nimblegate.com/docs/getting-sta
 Rejected pushes report the rule, file and line, so an agent can fix and push
 again. With **Auto-PR**, findings also land as a PR comment and a webhook.
 
+Running agents in parallel? **Overlap alerts** show when a push changes files
+that another open branch also changes, on the dashboard and optionally as a
+webhook, while the agents are still working and before the merge conflict:
+[how it works](https://nimblegate.com/blog/overlap-alerts-parallel-ai-agents).
+
 ---
 
 ## What it catches
